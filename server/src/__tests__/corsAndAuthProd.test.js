@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
-import { validateDatabaseUri } from '../config/db.js';
+import { normalizeDatabaseUri, validateDatabaseUri } from '../config/db.js';
 import { resolveCorsConfig } from '../config/env.js';
 import { clearTestDatabase, setupTestDatabase, teardownTestDatabase } from './setup.js';
 
@@ -128,5 +128,28 @@ describe('Production CORS, Preflight, Cross-Site Cookies & DB URI Validation', (
     expect(() =>
       validateDatabaseUri('mongodb+srv://user:pass@cluster0.example.mongodb.net/tripsplit', 'production')
     ).not.toThrow();
+  });
+
+  it('normalizes unescaped MongoDB credential characters without double-encoding valid URIs', async () => {
+    const { ConnectionString } = await import('mongodb-connection-string-url');
+
+    const rawWithSpecialChars =
+      ' "mongodb+srv://devanshi:My@Pass#123:45/6?7[8]%9@cluster0.abcde.mongodb.net/tripsplit?retryWrites=true&w=majority" ';
+    const normalized = normalizeDatabaseUri(rawWithSpecialChars);
+    expect(normalized).toBe(
+      'mongodb+srv://devanshi:My%40Pass%23123%3A45%2F6%3F7%5B8%5D%259@cluster0.abcde.mongodb.net/tripsplit?retryWrites=true&w=majority'
+    );
+    expect(() => new ConnectionString(normalized)).not.toThrow();
+
+    const alreadyEncoded =
+      'mongodb+srv://devanshi:Pass%40123%23@cluster0.abcde.mongodb.net/tripsplit?retryWrites=true';
+    expect(normalizeDatabaseUri(alreadyEncoded)).toBe(alreadyEncoded);
+
+    expect(() =>
+      validateDatabaseUri(
+        'mongodb+srv://devanshi:<db_password>@cluster0.abcde.mongodb.net/tripsplit',
+        'production'
+      )
+    ).toThrow(/placeholder text/i);
   });
 });

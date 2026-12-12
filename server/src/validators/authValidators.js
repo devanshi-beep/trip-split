@@ -20,6 +20,23 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email('Please provide a valid email address').toLowerCase(),
+  name: z.string().trim().min(2, 'Please provide your registered full name').max(80),
+  upiId: z
+    .string()
+    .trim()
+    .regex(UPI_REGEX, 'Please provide your registered UPI ID (e.g. aarav@okicici)'),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().trim().min(16, 'Reset token is invalid or missing'),
+  newPassword: z
+    .string()
+    .min(6, 'New password must be at least 6 characters')
+    .max(128),
+});
+
 export const updateProfileSchema = z
   .object({
     name: z.string().trim().min(2).max(80).optional(),

@@ -121,4 +121,55 @@ describe('Authentication, Bcrypt, JWT Cookies & User Profile APIs', () => {
     const afterLogout = await agent.get('/api/auth/me');
     expect(afterLogout.status).toBe(401);
   });
+
+  it('supports forgot-password verification and single-use password reset', async () => {
+    await request(app).post('/api/auth/register').send({
+      name: 'Kabir Verma',
+      email: 'kabir@tripsplit.in',
+      upiId: 'kabir@okicici',
+      password: 'oldPassword123',
+    });
+
+    const wrongUpi = await request(app).post('/api/auth/forgot-password').send({
+      email: 'kabir@tripsplit.in',
+      name: 'Kabir Verma',
+      upiId: 'wrong@okicici',
+    });
+    expect(wrongUpi.status).toBe(400);
+
+    const verifyRes = await request(app).post('/api/auth/forgot-password').send({
+      email: 'kabir@tripsplit.in',
+      name: 'Kabir Verma',
+      upiId: 'kabir@okicici',
+    });
+    expect(verifyRes.status).toBe(200);
+    expect(verifyRes.body.data.resetToken).toBeTruthy();
+
+    const resetRes = await request(app).post('/api/auth/reset-password').send({
+      token: verifyRes.body.data.resetToken,
+      newPassword: 'newStrongPassword456',
+    });
+    expect(resetRes.status).toBe(200);
+    expect(resetRes.body.data.reset).toBe(true);
+
+    // Token cannot be reused
+    const reuseRes = await request(app).post('/api/auth/reset-password').send({
+      token: verifyRes.body.data.resetToken,
+      newPassword: 'anotherPassword789',
+    });
+    expect(reuseRes.status).toBe(400);
+
+    // Old password fails, new password succeeds
+    const oldLogin = await request(app).post('/api/auth/login').send({
+      email: 'kabir@tripsplit.in',
+      password: 'oldPassword123',
+    });
+    expect(oldLogin.status).toBe(401);
+
+    const newLogin = await request(app).post('/api/auth/login').send({
+      email: 'kabir@tripsplit.in',
+      password: 'newStrongPassword456',
+    });
+    expect(newLogin.status).toBe(200);
+  });
 });

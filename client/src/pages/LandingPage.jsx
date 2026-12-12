@@ -825,9 +825,6 @@ export function LandingPage() {
               <Link to="/signup" style={{ color: 'rgba(255,255,255,0.86)' }}>
                 Sign up
               </Link>
-              <Link to="/dashboard" style={{ color: '#F6C8A0' }}>
-                Open Workspace →
-              </Link>
             </div>
           </div>
 

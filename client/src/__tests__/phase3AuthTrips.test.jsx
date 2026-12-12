@@ -14,6 +14,8 @@ vi.mock('../services/api', async (importOriginal) => {
     authApi: {
       register: vi.fn(),
       login: vi.fn(),
+      forgotPassword: vi.fn(),
+      resetPassword: vi.fn(),
       logout: vi.fn(),
       me: vi.fn(),
     },
@@ -219,5 +221,44 @@ describe('Phase 3 Frontend Auth, Protected Routes, RBAC & Invite Flows', () => {
     expect(screen.queryByRole('button', { name: /Edit trip/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Delete trip/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Rotate Link/i })).not.toBeInTheDocument();
+  });
+
+  it('allows recovering password via Forgot Password verification and reset flow', async () => {
+    const user = userEvent.setup();
+    authApi.me.mockRejectedValueOnce(new Error('Unauthorized'));
+    authApi.forgotPassword.mockResolvedValueOnce({
+      resetToken: 'reset-tok-1234567890abcdef',
+      expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    });
+    authApi.resetPassword.mockResolvedValueOnce({ reset: true });
+
+    render(
+      <TripProvider>
+        <MemoryRouter initialEntries={['/login']}>
+          <AppRoutes />
+        </MemoryRouter>
+      </TripProvider>
+    );
+
+    const forgotLink = await screen.findByRole('link', { name: /Forgot password\?/i });
+    await user.click(forgotLink);
+
+    expect(await screen.findByRole('heading', { name: /Reset Password/i })).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Full Name/i), 'Aarav Sharma');
+    await user.type(screen.getByLabelText(/Email Address/i), 'aarav@tripsplit.in');
+    await user.type(screen.getByLabelText(/Your UPI ID/i), 'aarav@okicici');
+    await user.click(screen.getByRole('button', { name: /Verify Account & Continue/i }));
+
+    expect(await screen.findByRole('heading', { name: /Create New Password/i })).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^New Password$/i), 'newSecret999');
+    await user.type(screen.getByLabelText(/Confirm New Password/i), 'newSecret999');
+    await user.click(screen.getByRole('button', { name: /Save New Password/i }));
+
+    expect(authApi.resetPassword).toHaveBeenCalledWith({
+      token: 'reset-tok-1234567890abcdef',
+      newPassword: 'newSecret999',
+    });
+    expect(await screen.findByRole('heading', { name: /Sign In/i })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/Password updated/i);
   });
 });

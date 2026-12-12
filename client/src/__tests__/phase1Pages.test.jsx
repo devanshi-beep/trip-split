@@ -32,6 +32,7 @@ describe('Phase 1 Frontend Foundation — All 10 Pages & Flows', () => {
     expect(screen.getByText(/Simple expense clarity in/i)).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
     expect(screen.queryByText(/Curated Travel Inspiration/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open Workspace/i })).not.toBeInTheDocument();
   });
 
   it('2a. renders Login page and navigates on valid submit', async () => {

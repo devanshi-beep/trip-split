@@ -6,11 +6,12 @@ import { SmartImage } from '../components/ui/SmartImage';
 import { EditorialPassportSvg } from '../components/illustrations/TravelSkyDecor';
 import { HERO_MEDIA } from '../data/destinations';
 import { useTrips } from '../context/TripContext';
-import { extractApiErrorMessage } from '../services/api';
+import { authApi, extractApiErrorMessage } from '../services/api';
 import { isValidUpiId } from '../utils/settlements';
 
 export function AuthPage({ mode = 'login' }) {
   const isSignup = mode === 'signup';
+  const isForgot = mode === 'forgot';
   const navigate = useNavigate();
   const location = useLocation();
   const { loginUser, signupUser } = useTrips();
@@ -19,19 +20,92 @@ export function AuthPage({ mode = 'login' }) {
   const [email, setEmail] = useState('');
   const [upiId, setUpiId] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [forgotStep, setForgotStep] = useState('verify');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     setError('');
-  }, [mode]);
+    setNotice(mode === 'login' && location.state?.resetSuccess ? location.state.resetSuccess : '');
+    if (mode !== 'forgot') {
+      setForgotStep('verify');
+      setResetToken('');
+      setConfirmPassword('');
+    }
+  }, [mode, location.state]);
 
   const redirectTo = location.state?.from?.pathname || '/dashboard';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setNotice('');
+
+    if (isForgot) {
+      if (forgotStep === 'verify') {
+        if (!email.trim() || !email.includes('@')) {
+          setError('Please enter your registered email address.');
+          return;
+        }
+        if (!name.trim() || name.trim().length < 2) {
+          setError('Please enter your registered full name.');
+          return;
+        }
+        if (!isValidUpiId(upiId)) {
+          setError('Please enter your registered UPI ID (e.g. aarav@okicici).');
+          return;
+        }
+
+        setSubmitting(true);
+        try {
+          const data = await authApi.forgotPassword({
+            email: email.trim(),
+            name: name.trim(),
+            upiId: upiId.trim(),
+          });
+          setResetToken(data.resetToken);
+          setForgotStep('reset');
+          setPassword('');
+          setConfirmPassword('');
+          setNotice('Account verified. Set a new password below (valid for 15 minutes).');
+        } catch (err) {
+          setError(extractApiErrorMessage(err, 'Could not verify your account details.'));
+        } finally {
+          setSubmitting(false);
+        }
+        return;
+      }
+
+      if (password.length < 6) {
+        setError('New password must be at least 6 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        await authApi.resetPassword({
+          token: resetToken,
+          newPassword: password,
+        });
+        navigate('/login', {
+          replace: true,
+          state: { resetSuccess: 'Password updated! Please sign in with your new password.' },
+        });
+      } catch (err) {
+        setError(extractApiErrorMessage(err, 'Could not reset password. Please try again.'));
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     if (isSignup && !name.trim()) {
       setError('Please enter your full name.');
@@ -176,7 +250,11 @@ export function AuthPage({ mode = 'login' }) {
               <EditorialPassportSvg size={44} />
             </div>
             <h2 className="editorial-heading" style={{ fontSize: '1.75rem', color: '#FFFFFF' }}>
-              {isSignup ? (
+              {isForgot ? (
+                <>
+                  Recover your <strong>ledger access</strong>
+                </>
+              ) : isSignup ? (
                 <>
                   Start your shared <strong>travel ledger</strong>
                 </>
@@ -196,10 +274,27 @@ export function AuthPage({ mode = 'login' }) {
         <div style={{ padding: '34px 30px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
           <div style={{ marginBottom: 22 }}>
             <h1 className="editorial-heading" style={{ fontSize: '1.9rem' }}>
-              {isSignup ? 'Create Account' : 'Sign In'}
+              {isForgot
+                ? forgotStep === 'verify'
+                  ? 'Reset Password'
+                  : 'Create New Password'
+                : isSignup
+                ? 'Create Account'
+                : 'Sign In'}
             </h1>
             <p style={{ margin: '6px 0 0', fontSize: '0.88rem', color: 'var(--ink-secondary)' }}>
-              {isSignup ? (
+              {isForgot ? (
+                <>
+                  Remembered your password?{' '}
+                  <Link
+                    to="/login"
+                    state={location.state}
+                    style={{ color: 'var(--accent-terracotta)', fontWeight: 700 }}
+                  >
+                    Back to Sign In
+                  </Link>
+                </>
+              ) : isSignup ? (
                 <>
                   Already have an account?{' '}
                   <Link
@@ -226,7 +321,7 @@ export function AuthPage({ mode = 'login' }) {
           </div>
 
           <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 14 }}>
-            {isSignup && (
+            {(isSignup || (isForgot && forgotStep === 'verify')) && (
               <div>
                 <label className="ts-label" htmlFor="auth-name">
                   Full Name
@@ -241,21 +336,23 @@ export function AuthPage({ mode = 'login' }) {
               </div>
             )}
 
-            <div>
-              <label className="ts-label" htmlFor="auth-email">
-                Email Address
-              </label>
-              <input
-                id="auth-email"
-                type="email"
-                className="ts-input"
-                placeholder="aarav@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
+            {(!isForgot || forgotStep === 'verify') && (
+              <div>
+                <label className="ts-label" htmlFor="auth-email">
+                  Email Address
+                </label>
+                <input
+                  id="auth-email"
+                  type="email"
+                  className="ts-input"
+                  placeholder="aarav@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+            )}
 
-            {isSignup && (
+            {(isSignup || (isForgot && forgotStep === 'verify')) && (
               <div>
                 <label className="ts-label" htmlFor="auth-upi">
                   Your UPI ID (for receiving settlements)
@@ -270,38 +367,96 @@ export function AuthPage({ mode = 'login' }) {
               </div>
             )}
 
-            <div>
-              <label className="ts-label" htmlFor="auth-password">
-                Password
-              </label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  id="auth-password"
-                  type={showPassword ? 'text' : 'password'}
-                  className="ts-input"
-                  placeholder="Minimum 6 characters"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  style={{ paddingRight: 44 }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+            {(!isForgot || forgotStep === 'reset') && (
+              <div>
+                <div
                   style={{
-                    position: 'absolute',
-                    right: 10,
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    border: 'none',
-                    background: 'transparent',
-                    color: 'var(--ink-muted)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    marginBottom: 4,
                   }}
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
+                  <label className="ts-label" htmlFor="auth-password" style={{ marginBottom: 0 }}>
+                    {isForgot ? 'New Password' : 'Password'}
+                  </label>
+                  {!isSignup && !isForgot && (
+                    <Link
+                      to="/forgot-password"
+                      state={location.state}
+                      style={{
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        color: 'var(--accent-terracotta)',
+                      }}
+                    >
+                      Forgot password?
+                    </Link>
+                  )}
+                </div>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    id="auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    className="ts-input"
+                    placeholder="Minimum 6 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    style={{ paddingRight: 44 }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--ink-muted)',
+                    }}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
+
+            {isForgot && forgotStep === 'reset' && (
+              <div>
+                <label className="ts-label" htmlFor="auth-confirm-password">
+                  Confirm New Password
+                </label>
+                <input
+                  id="auth-confirm-password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="ts-input"
+                  placeholder="Re-enter your new password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+              </div>
+            )}
+
+            {notice && (
+              <div
+                role="status"
+                style={{
+                  background: 'rgba(16, 185, 129, 0.14)',
+                  color: '#34D399',
+                  border: '1px solid rgba(52, 211, 153, 0.35)',
+                  padding: '10px 14px',
+                  borderRadius: 12,
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                }}
+              >
+                {notice}
+              </div>
+            )}
 
             {error && (
               <div
@@ -335,7 +490,13 @@ export function AuthPage({ mode = 'login' }) {
               }}
             >
               {submitting
-                ? 'Authenticating...'
+                ? isForgot
+                  ? 'Updating...'
+                  : 'Authenticating...'
+                : isForgot
+                ? forgotStep === 'verify'
+                  ? 'Verify Account & Continue'
+                  : 'Save New Password'
                 : isSignup
                 ? 'Create Account & Continue'
                 : 'Sign In to Dashboard'}

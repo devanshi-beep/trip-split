@@ -88,3 +88,14 @@ export function parseAndVerifyInviteToken(token) {
     return null;
   }
 }
+
+export function hashResetToken(rawToken) {
+  return crypto.createHash('sha256').update(String(rawToken || '')).digest('hex');
+}
+
+export function createPasswordResetToken(ttlMinutes = 15) {
+  const rawToken = crypto.randomBytes(24).toString('hex');
+  const tokenHash = hashResetToken(rawToken);
+  const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+  return { rawToken, tokenHash, expiresAt };
+}

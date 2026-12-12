@@ -1,0 +1,279 @@
+import React, { useMemo, useState } from 'react';
+import { Plus, Search } from 'lucide-react';
+import { AppShell } from '../components/layout/AppShell';
+import { ExpenseTimelineRow } from '../components/expenses/ExpenseTimelineRow';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
+import { useTrips } from '../context/TripContext';
+import { extractApiErrorMessage } from '../services/api';
+import { formatPaise } from '../utils/currency';
+
+const CATEGORIES = ['All', 'Stay', 'Food', 'Transport', 'Activities', 'Shopping'];
+
+export function ExpensesPage() {
+  const {
+    trips,
+    expenses,
+    viewState,
+    setViewState,
+    simulateRefresh,
+    openAddExpense,
+    openEditExpense,
+    deleteExpense,
+    canModifyExpense,
+    showToast,
+  } = useTrips();
+
+  const [search, setSearch] = useState('');
+  const [selectedTripId, setSelectedTripId] = useState('all');
+  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [selectedPayerId, setSelectedPayerId] = useState('all');
+  const [selectedSplitMode, setSelectedSplitMode] = useState('all');
+  const [sortBy, setSortBy] = useState('date_desc');
+
+  const tripMap = useMemo(() => new Map(trips.map((t) => [t.id, t])), [trips]);
+
+  const allUniqueMembers = useMemo(() => {
+    const map = new Map();
+    for (const t of trips) {
+      for (const m of t.members || []) {
+        if (!map.has(m.id)) map.set(m.id, m);
+      }
+    }
+    return Array.from(map.values());
+  }, [trips]);
+
+  const filtered = useMemo(() => {
+    const list = expenses.filter((exp) => {
+      const matchTrip = selectedTripId === 'all' || exp.tripId === selectedTripId;
+      const matchCat = selectedCategory === 'All' || exp.category === selectedCategory;
+      const matchPayer = selectedPayerId === 'all' || exp.paidBy === selectedPayerId;
+      const matchSplit = selectedSplitMode === 'all' || exp.splitMode === selectedSplitMode;
+      const q = search.trim().toLowerCase();
+      const matchSearch =
+        !q ||
+        exp.title.toLowerCase().includes(q) ||
+        (exp.notes && exp.notes.toLowerCase().includes(q));
+      return matchTrip && matchCat && matchPayer && matchSplit && matchSearch;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'date_asc') return a.date.localeCompare(b.date);
+      if (sortBy === 'amount_desc') return b.amountPaise - a.amountPaise;
+      if (sortBy === 'amount_asc') return a.amountPaise - b.amountPaise;
+      return b.date.localeCompare(a.date);
+    });
+  }, [expenses, selectedTripId, selectedCategory, selectedPayerId, selectedSplitMode, search, sortBy]);
+
+  const filteredTotalPaise = useMemo(
+    () => filtered.reduce((acc, e) => acc + e.amountPaise, 0),
+    [filtered]
+  );
+
+  const handleDelete = async (expenseId) => {
+    try {
+      await deleteExpense(expenseId);
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Could not delete expense'), 'error');
+    }
+  };
+
+  return (
+    <AppShell
+      title={
+        <h1 className="editorial-heading" style={{ fontSize: 'clamp(1.65rem, 2.7vw, 2.2rem)' }}>
+          Trip <strong>Expenses</strong>
+        </h1>
+      }
+      subtitle="Inspect every bill, payer, and equal or custom split across trips."
+      headerActions={
+        <button
+          type="button"
+          onClick={() => openAddExpense(selectedTripId !== 'all' ? selectedTripId : undefined)}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            border: 'none',
+            borderRadius: 'var(--radius-pill)',
+            background: 'var(--accent-terracotta)',
+            color: '#FFFFFF',
+            padding: '10px 18px',
+            fontWeight: 700,
+            fontSize: '0.86rem',
+          }}
+        >
+          <Plus size={16} />
+          Add Expense
+        </button>
+      }
+    >
+      {viewState === 'loading' && <LoadingState rows={5} />}
+      {viewState === 'error' && <ErrorState onRetry={simulateRefresh} />}
+      {viewState === 'empty' && (
+        <EmptyState
+          title="No expenses recorded yet"
+          description="Log your first hotel, flight, or chai bill to start splitting automatically."
+          actionLabel="Show Expenses"
+          onAction={() => setViewState('ready')}
+        />
+      )}
+
+      {viewState === 'ready' && (
+        <div style={{ display: 'grid', gap: 20 }}>
+          {/* Filter & Sort Controls */}
+          <div
+            style={{
+              background: 'var(--bg-blush)',
+              borderRadius: 'var(--radius-xl)',
+              padding: 18,
+              display: 'grid',
+              gap: 14,
+            }}
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: 320 }}>
+                <Search
+                  size={16}
+                  style={{
+                    position: 'absolute',
+                    left: 14,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: 'var(--ink-muted)',
+                  }}
+                />
+                <input
+                  type="search"
+                  aria-label="Search expenses"
+                  className="ts-input"
+                  style={{ paddingLeft: 38, borderRadius: 9999 }}
+                  placeholder="Search bills or notes..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <select
+                  aria-label="Filter by trip"
+                  className="ts-select"
+                  style={{ width: 'auto', minWidth: 165, borderRadius: 9999 }}
+                  value={selectedTripId}
+                  onChange={(e) => setSelectedTripId(e.target.value)}
+                >
+                  <option value="all">All Trips ({trips.length})</option>
+                  {trips.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filter by payer"
+                  className="ts-select"
+                  style={{ width: 'auto', minWidth: 140, borderRadius: 9999 }}
+                  value={selectedPayerId}
+                  onChange={(e) => setSelectedPayerId(e.target.value)}
+                >
+                  <option value="all">All Payers</option>
+                  {allUniqueMembers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      Paid by {m.name.split(' ')[0]}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filter by split mode"
+                  className="ts-select"
+                  style={{ width: 'auto', minWidth: 130, borderRadius: 9999 }}
+                  value={selectedSplitMode}
+                  onChange={(e) => setSelectedSplitMode(e.target.value)}
+                >
+                  <option value="all">All Splits</option>
+                  <option value="equal">Equal Only</option>
+                  <option value="custom">Custom Only</option>
+                </select>
+
+                <select
+                  aria-label="Sort expenses"
+                  className="ts-select"
+                  style={{ width: 'auto', minWidth: 155, borderRadius: 9999 }}
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                >
+                  <option value="date_desc">Newest First</option>
+                  <option value="date_asc">Oldest First</option>
+                  <option value="amount_desc">Highest Amount</option>
+                  <option value="amount_asc">Lowest Amount</option>
+                </select>
+
+                <div
+                  style={{
+                    background: 'var(--surface-white)',
+                    borderRadius: 9999,
+                    padding: '9px 16px',
+                    fontSize: '0.86rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  Showing:{' '}
+                  <span className="tabular-nums" style={{ color: 'var(--accent-terracotta)' }}>
+                    {formatPaise(filteredTotalPaise)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`pill-chip ${selectedCategory === cat ? 'active' : ''}`}
+                  onClick={() => setSelectedCategory(cat)}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filtered.length === 0 ? (
+            <EmptyState
+              title="No expenses match these filters"
+              description="Clear your search or log a new expense to get started."
+              actionLabel="Reset Filters"
+              onAction={() => {
+                setSearch('');
+                setSelectedTripId('all');
+                setSelectedCategory('All');
+                setSelectedPayerId('all');
+                setSelectedSplitMode('all');
+                setSortBy('date_desc');
+              }}
+            />
+          ) : (
+            <div style={{ display: 'grid', gap: 12 }}>
+              {filtered.map((exp) => {
+                const trip = tripMap.get(exp.tripId);
+                return (
+                  <ExpenseTimelineRow
+                    key={exp.id}
+                    expense={exp}
+                    members={trip?.members || []}
+                    tripTitle={trip?.title}
+                    canModify={canModifyExpense(exp)}
+                    onEdit={openEditExpense}
+                    onDelete={handleDelete}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </AppShell>
+  );
+}

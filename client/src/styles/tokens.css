@@ -1,0 +1,57 @@
+:root {
+  /* Luxury Midnight Ocean & Warm Dusk Horizon Palette */
+  --bg-canvas: #0b1320;
+  --bg-blush: #1b2542;
+  --bg-apricot: #212a42;
+  --bg-mint: #13283f;
+  --bg-sage: #162b42;
+  --bg-slate: #1a304c;
+
+  /* Crisp Elevated Navy Card & Glass Surfaces */
+  --surface-white: #131f33;
+  --surface-soft: #0f192b;
+  --surface-tint: rgba(19, 31, 51, 0.84);
+  --border-crisp: rgba(147, 197, 253, 0.24);
+  --border-subtle: rgba(147, 197, 253, 0.13);
+  --border-medium: rgba(147, 197, 253, 0.26);
+
+  /* High-Contrast Typography & Electric Sapphire Primary Buttons */
+  --ink-primary: #f3f7fc;
+  --ink-navy: #e2ecf8;
+  --ink-secondary: #b0c4de;
+  --ink-muted: #7c95b6;
+  --btn-ink: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  --btn-ink-solid: #2563eb;
+
+  /* Glowing Dusk Sunset & Sky-Blue Accents */
+  --accent-terracotta: #f08a55;
+  --accent-terracotta-soft: rgba(240, 138, 85, 0.18);
+  --accent-coral: #f6ad7b;
+  --accent-gold: #f4c16d;
+  --accent-gold-soft: rgba(244, 193, 109, 0.16);
+  --accent-sage-deep: #5eead4;
+  --accent-slate-deep: #7dd3fc;
+  --accent-success: #34d399;
+  --accent-success-soft: rgba(52, 211, 153, 0.16);
+  --accent-danger: #fb7185;
+  --accent-danger-soft: rgba(251, 113, 133, 0.16);
+
+  /* Typography */
+  --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Radius & Elevation */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-pill: 9999px;
+
+  --shadow-soft: 0 12px 32px rgba(2, 8, 20, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-card: 0 18px 44px rgba(2, 8, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-float: 0 24px 56px rgba(2, 6, 16, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+
+  /* Spacing & Layout */
+  --sidebar-width: 264px;
+  --topbar-height: 76px;
+}

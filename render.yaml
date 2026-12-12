@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: trip-split-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: MONGODB_URI
+        sync: false
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: INVITE_SECRET
+        generateValue: true
+      - key: COOKIE_NAME
+        value: ts_auth_token

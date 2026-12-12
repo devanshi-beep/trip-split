@@ -1,0 +1,82 @@
+import axios from 'axios';
+
+export const apiClient = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '/api',
+  withCredentials: true,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+export function extractApiErrorMessage(err, fallback = 'Something went wrong. Please try again.') {
+  const apiError = err?.response?.data?.error;
+  if (apiError?.details?.length) {
+    return apiError.details[0].message || apiError.message || fallback;
+  }
+  return apiError?.message || err?.message || fallback;
+}
+
+export const authApi = {
+  register: (payload) => apiClient.post('/auth/register', payload).then((r) => r.data.data),
+  login: (payload) => apiClient.post('/auth/login', payload).then((r) => r.data.data),
+  logout: () => apiClient.post('/auth/logout').then((r) => r.data.data),
+  me: () => apiClient.get('/auth/me').then((r) => r.data.data),
+};
+
+export const userApi = {
+  updateMe: (payload) => apiClient.patch('/users/me', payload).then((r) => r.data.data),
+  verifyUpi: (upiId) =>
+    apiClient.post('/users/me/upi/verify', { upiId }).then((r) => r.data.data),
+};
+
+export const tripApi = {
+  list: () => apiClient.get('/trips').then((r) => r.data.data),
+  getById: (tripId) => apiClient.get(`/trips/${tripId}`).then((r) => r.data.data),
+  create: (payload) => apiClient.post('/trips', payload).then((r) => r.data.data),
+  update: (tripId, payload) => apiClient.patch(`/trips/${tripId}`, payload).then((r) => r.data.data),
+  remove: (tripId) => apiClient.delete(`/trips/${tripId}`).then((r) => r.data.data),
+  addMember: (tripId, payload) =>
+    apiClient.post(`/trips/${tripId}/members`, payload).then((r) => r.data.data),
+  removeMember: (tripId, memberUserId) =>
+    apiClient.delete(`/trips/${tripId}/members/${memberUserId}`).then((r) => r.data.data),
+  manageInvite: (tripId, payload) =>
+    apiClient.post(`/trips/${tripId}/invite`, payload).then((r) => r.data.data),
+  getSummary: (tripId) => apiClient.get(`/trips/${tripId}/summary`).then((r) => r.data.data),
+};
+
+export const expenseApi = {
+  list: (params = {}) => apiClient.get('/expenses', { params }).then((r) => r.data.data),
+  listByTrip: (tripId, params = {}) =>
+    apiClient.get(`/trips/${tripId}/expenses`, { params }).then((r) => r.data.data),
+  create: (payload) => apiClient.post('/expenses', payload).then((r) => r.data.data),
+  update: (expenseId, payload) =>
+    apiClient.patch(`/expenses/${expenseId}`, payload).then((r) => r.data.data),
+  remove: (expenseId) =>
+    apiClient.delete(`/expenses/${expenseId}`).then((r) => r.data.data),
+  parseReceipt: (file) => {
+    const formData = new FormData();
+    formData.append('receipt', file);
+    return apiClient
+      .post('/expenses/parse-receipt', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => r.data.data);
+  },
+};
+
+export const analyticsApi = {
+  get: (tripId) =>
+    apiClient
+      .get('/analytics', { params: tripId && tripId !== 'all' ? { tripId } : {} })
+      .then((r) => r.data.data),
+};
+
+export const settlementApi = {
+  list: () => apiClient.get('/settlements').then((r) => r.data.data),
+  confirm: (payload) => apiClient.post('/settlements/confirm', payload).then((r) => r.data.data),
+};
+
+export const inviteApi = {
+  preview: (token) => apiClient.get(`/invites/${token}`).then((r) => r.data.data),
+  join: (token) => apiClient.post(`/invites/${token}/join`).then((r) => r.data.data),
+};

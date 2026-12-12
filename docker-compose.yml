@@ -1,0 +1,34 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  server:
+    build: ./server
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      MONGODB_URI: mongodb://mongo:27017/tripsplit
+      CLIENT_ORIGIN: http://localhost:4173
+      JWT_SECRET: change_me_for_production_secret
+      INVITE_SECRET: change_me_for_invite_hmac_secret
+    depends_on:
+      - mongo
+
+  client:
+    build: ./client
+    restart: unless-stopped
+    ports:
+      - "4173:80"
+    depends_on:
+      - server
+
+volumes:
+  mongo_data:

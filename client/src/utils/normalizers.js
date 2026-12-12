@@ -1,0 +1,157 @@
+export function getInitials(name = '') {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .map((part) => part[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase() || 'TS'
+  );
+}
+
+export function normalizeUser(rawUser) {
+  if (!rawUser) return null;
+  const name = rawUser.name || 'Traveler';
+  const id = String(rawUser._id || rawUser.id);
+  return {
+    id,
+    _id: id,
+    name,
+    firstName: name.split(' ')[0],
+    email: rawUser.email || '',
+    upiId: rawUser.upiId || '',
+    upiVerified: Boolean(rawUser.upiVerified),
+    upiVerificationStatus: rawUser.upiVerificationStatus || 'unverified',
+    upiVerifiedAt: rawUser.upiVerifiedAt || null,
+    avatarColor: rawUser.avatarColor || '#FCEAD7',
+    initials: getInitials(name),
+    defaultSplitMode: rawUser.defaultSplitMode || 'equal',
+    notifyOnExpense: rawUser.notifyOnExpense ?? true,
+    notifyOnSettlement: rawUser.notifyOnSettlement ?? true,
+    allowInviteLinks: rawUser.allowInviteLinks ?? true,
+  };
+}
+
+export function normalizeMember(rawMember) {
+  const userObj = rawMember.userId && typeof rawMember.userId === 'object' ? rawMember.userId : rawMember;
+  const id = String(userObj._id || userObj.id);
+  const name = userObj.name || 'Member';
+  return {
+    id,
+    _id: id,
+    membershipId: rawMember._id ? String(rawMember._id) : undefined,
+    name,
+    email: userObj.email || '',
+    upiId: userObj.upiId || '',
+    upiVerified: Boolean(userObj.upiVerified),
+    color: userObj.avatarColor || rawMember.color || '#FCEAD7',
+    initials: getInitials(name),
+    role: rawMember.role || 'member',
+  };
+}
+
+export function normalizeTrip(rawTripData) {
+  const tripDoc = rawTripData.trip || rawTripData;
+  const id = String(tripDoc._id || tripDoc.id);
+  const membersSource = rawTripData.members || tripDoc.members || [];
+
+  return {
+    id,
+    _id: id,
+    title: tripDoc.title,
+    subtitle: tripDoc.subtitle || 'Group Travel Adventure',
+    location: tripDoc.location || '',
+    budgetPaise: Number.isInteger(tripDoc.budgetPaise) ? tripDoc.budgetPaise : 0,
+    currency: tripDoc.currency || 'INR',
+    theme: tripDoc.theme || 'mint',
+    illustration: tripDoc.illustration || 'mountains',
+    category: tripDoc.category || 'Mountains',
+    dateRange: tripDoc.dateRange || 'Upcoming Trip',
+    status: tripDoc.status || 'active',
+    rating: tripDoc.rating || '5.0',
+    inviteCode: tripDoc.inviteCode || '',
+    inviteToken: rawTripData.inviteToken ?? tripDoc.inviteToken ?? '',
+    inviteEnabled: tripDoc.inviteEnabled ?? true,
+    settlementVersion: tripDoc.settlementVersion ?? 0,
+    currentUserRole: rawTripData.currentUserRole ?? tripDoc.currentUserRole ?? 'organizer',
+    members: membersSource.map(normalizeMember),
+  };
+}
+
+export function normalizeExpense(rawExpense) {
+  const id = String(rawExpense._id || rawExpense.id);
+  const tripId = String(rawExpense.tripId?._id || rawExpense.tripId);
+  const paidByObj = rawExpense.paidBy;
+  const paidBy = String(paidByObj?._id || paidByObj);
+  const createdBy = rawExpense.createdBy
+    ? String(rawExpense.createdBy?._id || rawExpense.createdBy)
+    : paidBy;
+
+  const isoDate = rawExpense.expenseDate
+    ? new Date(rawExpense.expenseDate).toISOString().slice(0, 10)
+    : rawExpense.date || new Date().toISOString().slice(0, 10);
+
+  const timeLabel = rawExpense.expenseDate
+    ? new Date(rawExpense.expenseDate).toLocaleTimeString('en-IN', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      })
+    : rawExpense.timeLabel || '12:00 p.m.';
+
+  const splits = (rawExpense.splits || []).map((s) => ({
+    memberId: String(s.userId?._id || s.userId || s.memberId),
+    amountPaise: s.amountPaise,
+  }));
+
+  return {
+    id,
+    _id: id,
+    tripId,
+    title: rawExpense.title,
+    category: rawExpense.category || 'Food',
+    amountPaise: rawExpense.amountPaise,
+    originalCurrency: rawExpense.originalCurrency || 'INR',
+    originalAmountMinor: rawExpense.originalAmountMinor ?? rawExpense.amountPaise,
+    exchangeRateToInr: rawExpense.exchangeRateToInr ?? 1,
+    paidBy,
+    createdBy,
+    splitMode: rawExpense.splitMode || 'equal',
+    splits,
+    date: isoDate,
+    timeLabel,
+    notes: rawExpense.notes || '',
+    version: rawExpense.__v ?? rawExpense.version ?? 0,
+    auditTrail: Array.isArray(rawExpense.auditTrail) ? rawExpense.auditTrail : [],
+  };
+}
+
+export function normalizeCompletedSettlement(raw) {
+  const id = String(raw._id || raw.id);
+  const fromObj = raw.fromUserId && typeof raw.fromUserId === 'object' ? raw.fromUserId : null;
+  const toObj = raw.toUserId && typeof raw.toUserId === 'object' ? raw.toUserId : null;
+  const confirmedByObj =
+    raw.confirmedBy && typeof raw.confirmedBy === 'object' ? raw.confirmedBy : null;
+
+  return {
+    id,
+    _id: id,
+    tripId: String(raw.tripId?._id || raw.tripId),
+    tripTitle: raw.tripTitle || '',
+    fromMemberId: String(fromObj?._id || raw.fromUserId || raw.fromMemberId),
+    toMemberId: String(toObj?._id || raw.toUserId || raw.toMemberId),
+    fromName: fromObj?.name || raw.fromName || '',
+    toName: toObj?.name || raw.toName || '',
+    toUpiId: toObj?.upiId || raw.upiId || raw.toUpiId || '',
+    amountPaise: raw.amountPaise,
+    status: raw.status || 'completed',
+    upiRef: raw.upiRef || '',
+    note: raw.note || '',
+    confirmedByName: confirmedByObj?.name || raw.confirmedByName || '',
+    completedAt: raw.completedAt
+      ? new Date(raw.completedAt).toISOString().slice(0, 10)
+      : '',
+    auditTrail: Array.isArray(raw.auditTrail) ? raw.auditTrail : [],
+  };
+}

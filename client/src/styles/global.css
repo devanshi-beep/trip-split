@@ -1,0 +1,360 @@
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Editorial Mixed-Weight Serif Heading */
+.editorial-heading {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin: 0;
+  color: var(--ink-primary);
+}
+
+.editorial-heading strong,
+.editorial-heading b {
+  font-weight: 700;
+}
+
+/* Glassmorphism Surfaces */
+.glass-panel {
+  background: rgba(17, 29, 49, 0.78);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(147, 197, 253, 0.22);
+  box-shadow: 0 18px 44px rgba(2, 8, 20, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: var(--ink-primary);
+}
+
+.glass-dark {
+  background: rgba(9, 17, 32, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(125, 211, 252, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+
+/* Destination Image Hover Zoom */
+.photo-zoom-container {
+  overflow: hidden;
+  position: relative;
+}
+
+.photo-zoom-container img {
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.photo-zoom-container:hover img {
+  transform: scale(1.07);
+}
+
+/* Scrollbar polish */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(140, 178, 224, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(140, 178, 224, 0.36);
+}
+
+/* Reusable Layout Primitives */
+.app-container {
+  display: flex;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 88% 6%, rgba(37, 99, 235, 0.24) 0%, transparent 40%),
+    radial-gradient(circle at 14% 90%, rgba(240, 138, 85, 0.11) 0%, transparent 38%),
+    radial-gradient(circle at 50% 40%, rgba(30, 58, 95, 0.25) 0%, transparent 55%),
+    var(--bg-canvas);
+}
+
+.app-sidebar {
+  width: var(--sidebar-width);
+  flex-shrink: 0;
+  padding: 24px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  background: rgba(13, 22, 38, 0.86);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 32px 48px;
+}
+
+.app-content {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+/* Mobile Floating Bottom Nav (hidden on desktop) */
+.mobile-bottom-nav {
+  display: none;
+}
+
+.mobile-menu-btn {
+  display: none;
+}
+
+/* Pastel Canvas Variants */
+.canvas-mint {
+  background-color: var(--bg-mint);
+}
+.canvas-sage {
+  background-color: var(--bg-sage);
+}
+.canvas-blush {
+  background-color: var(--bg-blush);
+}
+.canvas-slate {
+  background-color: var(--bg-slate);
+}
+.canvas-apricot {
+  background-color: var(--bg-apricot);
+}
+
+/* Framed Photo/Artwork Card */
+.framed-illustration {
+  border: 1px solid rgba(147, 197, 253, 0.28);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+  position: relative;
+}
+
+/* Squircle Icon Button */
+.squircle-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-white);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-primary);
+  box-shadow: 0 6px 18px rgba(2, 8, 20, 0.3);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.squircle-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(125, 211, 252, 0.38);
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.22);
+}
+
+/* Pills & Chips */
+.pill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-white);
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  transition: all 0.18s ease;
+}
+
+.pill-chip:hover {
+  border-color: rgba(125, 211, 252, 0.35);
+  color: var(--ink-primary);
+}
+
+.pill-chip.active {
+  background: var(--btn-ink);
+  color: #ffffff;
+  border-color: rgba(147, 197, 253, 0.42);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.34);
+}
+
+/* Form Inputs */
+.ts-input,
+.ts-select,
+.ts-textarea {
+  width: 100%;
+  padding: 12px 15px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-medium);
+  background: #0d1728;
+  font-size: 0.94rem;
+  color: var(--ink-primary);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  outline: none;
+}
+
+.ts-input:focus,
+.ts-select:focus,
+.ts-textarea:focus {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.22);
+}
+
+.ts-label {
+  display: block;
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  margin-bottom: 6px;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 980px) {
+  .app-sidebar {
+    display: none;
+  }
+
+  .app-sidebar.mobile-open {
+    display: flex;
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 60;
+    background: var(--surface-soft);
+    box-shadow: var(--shadow-float);
+  }
+
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+
+  .app-main {
+    padding: 16px 16px 104px;
+  }
+
+  .mobile-bottom-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: 14px;
+    z-index: 45;
+    background: rgba(18, 29, 46, 0.92);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border-subtle);
+    border-radius: 24px;
+    padding: 8px 10px;
+    box-shadow: var(--shadow-float);
+  }
+}
+
+/* Skeleton shimmer & decorative travel animations */
+@keyframes tsShimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+@keyframes flightDashFlow {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -64;
+  }
+}
+
+.flight-dash {
+  animation: flightDashFlow 3.4s linear infinite;
+}
+
+.ts-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(20, 41, 38, 0.06) 25%,
+    rgba(255, 255, 255, 0.75) 50%,
+    rgba(20, 41, 38, 0.06) 75%
+  );
+  background-size: 800px 100%;
+  animation: tsShimmer 1.4s infinite linear;
+  border-radius: var(--radius-md);
+}
+
+/* Reduced-Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .photo-zoom-container img,
+  .squircle-btn,
+  .pill-chip {
+    transition: none !important;
+    transform: none !important;
+  }
+  .ts-skeleton,
+  .flight-dash {
+    animation: none !important;
+  }
+}

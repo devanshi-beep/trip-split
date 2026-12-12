@@ -83,6 +83,32 @@ export function validateDatabaseUri(uri, nodeEnv = env.NODE_ENV) {
   return normalized;
 }
 
+export async function cleanupLegacyUserIndexes(connection = mongoose.connection) {
+  try {
+    const db = connection?.db;
+    if (!db) return;
+    const collections = await db.listCollections({ name: 'users' }).toArray();
+    if (collections.length === 0) return;
+
+    const usersCollection = db.collection('users');
+    const indexes = await usersCollection.indexes();
+    for (const index of indexes) {
+      if (
+        index.name &&
+        index.name !== '_id_' &&
+        index.key &&
+        Object.prototype.hasOwnProperty.call(index.key, 'username')
+      ) {
+        await usersCollection.dropIndex(index.name);
+      }
+    }
+  } catch (err) {
+    if (err?.code !== 26 && err?.code !== 27) {
+      console.warn('Could not inspect/drop legacy users index:', err.message);
+    }
+  }
+}
+
 export async function connectDatabase(uri = env.MONGODB_URI) {
   if (mongoose.connection.readyState === 1) {
     return mongoose.connection;
@@ -95,6 +121,8 @@ export async function connectDatabase(uri = env.MONGODB_URI) {
     autoIndex: true,
     serverSelectionTimeoutMS: 10000,
   });
+
+  await cleanupLegacyUserIndexes(conn.connection);
 
   return conn.connection;
 }

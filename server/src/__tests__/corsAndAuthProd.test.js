@@ -1,7 +1,8 @@
+import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
-import { normalizeDatabaseUri, validateDatabaseUri } from '../config/db.js';
+import { cleanupLegacyUserIndexes, normalizeDatabaseUri, validateDatabaseUri } from '../config/db.js';
 import { resolveCorsConfig } from '../config/env.js';
 import { clearTestDatabase, setupTestDatabase, teardownTestDatabase } from './setup.js';
 
@@ -151,5 +152,53 @@ describe('Production CORS, Preflight, Cross-Site Cookies & DB URI Validation', (
         'production'
       )
     ).toThrow(/placeholder text/i);
+  });
+
+  it('drops stale legacy username unique index so multiple users can register', async () => {
+    const prodApp = createApp({
+      nodeEnv: 'production',
+      clientOriginEnv: '',
+      clientUrlEnv: VERCEL_ORIGIN,
+    });
+
+    const first = await request(prodApp)
+      .post('/api/auth/register')
+      .set('Origin', VERCEL_ORIGIN)
+      .send({
+        name: 'First User',
+        email: 'first@tripsplit.in',
+        upiId: 'first@sbi',
+        password: 'password123',
+      });
+    expect(first.status).toBe(201);
+
+    // Simulate a legacy username_1 unique index in MongoDB Atlas from an older schema
+    const usersColl = mongoose.connection.db.collection('users');
+    await usersColl.createIndex({ username: 1 }, { unique: true, name: 'username_1' });
+
+    const blockedBeforeCleanup = await request(prodApp)
+      .post('/api/auth/register')
+      .set('Origin', VERCEL_ORIGIN)
+      .send({
+        name: 'Second User',
+        email: 'second@tripsplit.in',
+        upiId: 'second@sbi',
+        password: 'password123',
+      });
+    expect(blockedBeforeCleanup.status).toBe(409);
+    expect(blockedBeforeCleanup.body?.error?.message).toMatch(/Duplicate value for username/i);
+
+    await cleanupLegacyUserIndexes(mongoose.connection);
+
+    const allowedAfterCleanup = await request(prodApp)
+      .post('/api/auth/register')
+      .set('Origin', VERCEL_ORIGIN)
+      .send({
+        name: 'Second User',
+        email: 'second@tripsplit.in',
+        upiId: 'second@sbi',
+        password: 'password123',
+      });
+    expect(allowedAfterCleanup.status).toBe(201);
   });
 });

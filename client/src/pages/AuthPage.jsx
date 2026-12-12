@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Compass, Eye, EyeOff, Plane } from 'lucide-react';
@@ -22,6 +22,10 @@ export function AuthPage({ mode = 'login' }) {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setError('');
+  }, [mode]);
 
   const redirectTo = location.state?.from?.pathname || '/dashboard';
 

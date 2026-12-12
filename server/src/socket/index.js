@@ -1,5 +1,5 @@
 import { Server } from 'socket.io';
-import { env } from '../config/env.js';
+import { createCorsOriginValidator, env, resolveCorsConfig } from '../config/env.js';
 import { User } from '../models/User.js';
 import { TripMember } from '../models/TripMember.js';
 import { verifyAuthToken } from '../utils/auth.js';
@@ -19,10 +19,16 @@ function parseCookies(cookieHeader = '') {
 }
 
 export function initSocketServer(httpServer) {
+  const corsConfig = resolveCorsConfig({
+    nodeEnv: process.env.NODE_ENV || env.NODE_ENV,
+    clientOriginEnv: process.env.CLIENT_ORIGIN,
+    clientUrlEnv: process.env.CLIENT_URL,
+  });
   const io = new Server(httpServer, {
     cors: {
-      origin: env.CLIENT_ORIGIN,
+      origin: createCorsOriginValidator(corsConfig.allowedOrigins),
       credentials: true,
+      methods: ['GET', 'POST'],
     },
   });
 

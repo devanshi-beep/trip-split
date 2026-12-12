@@ -4,7 +4,8 @@ let socketInstance = null;
 
 export function connectSocket() {
   if (socketInstance) return socketInstance;
-  const url = import.meta.env.VITE_SOCKET_URL || undefined;
+  const rawSocketUrl = (import.meta.env.VITE_SOCKET_URL || '').trim().replace(/\/+$/, '');
+  const url = rawSocketUrl || undefined;
   socketInstance = io(url, {
     withCredentials: true,
     transports: ['websocket', 'polling'],

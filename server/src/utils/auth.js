@@ -28,23 +28,26 @@ export function verifyAuthToken(token) {
   return jwt.verify(token, env.JWT_SECRET);
 }
 
+export function getAuthCookieOptions(nodeEnv = process.env.NODE_ENV || env.NODE_ENV) {
+  const isProd = nodeEnv === 'production';
+  return {
+    httpOnly: true,
+    // Cross-site Vercel (<app>.vercel.app) -> Render (<api>.onrender.com) requires SameSite=None + Secure
+    sameSite: isProd ? 'none' : 'lax',
+    secure: isProd,
+    path: '/',
+  };
+}
+
 export function setAuthCookie(res, token) {
   res.cookie(env.COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
-    path: '/',
+    ...getAuthCookieOptions(),
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 }
 
 export function clearAuthCookie(res) {
-  res.clearCookie(env.COOKIE_NAME, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
-    path: '/',
-  });
+  res.clearCookie(env.COOKIE_NAME, getAuthCookieOptions());
 }
 
 /**

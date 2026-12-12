@@ -1,23 +1,101 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { ApiError } from '../utils/ApiError.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+const DEFAULT_DEV_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+const DEFAULT_PROD_ORIGINS = ['https://trip-split-three-gamma.vercel.app'];
+
+function normalizeOrigin(raw = '') {
+  return String(raw).trim().replace(/\/+$/, '');
+}
+
+function parseOriginList(rawValue = '') {
+  return String(rawValue)
+    .split(',')
+    .map(normalizeOrigin)
+    .filter((origin) => origin && origin !== '*');
+}
+
+function isLocalOrigin(origin = '') {
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+}
+
+/**
+ * Resolves strict, credential-safe CORS origins for development vs. production.
+ * Supports both CLIENT_ORIGIN and CLIENT_URL (including comma-separated lists).
+ * Never emits '*' or allows localhost in production.
+ */
+export function resolveCorsConfig({
+  nodeEnv = process.env.NODE_ENV || 'development',
+  clientOriginEnv = process.env.CLIENT_ORIGIN || '',
+  clientUrlEnv = process.env.CLIENT_URL || '',
+} = {}) {
+  const isProd = nodeEnv === 'production';
+  const configured = [
+    ...parseOriginList(clientOriginEnv),
+    ...parseOriginList(clientUrlEnv),
+  ];
+
+  const candidateOrigins = isProd
+    ? [...configured, ...DEFAULT_PROD_ORIGINS].filter((origin) => !isLocalOrigin(origin))
+    : [...configured, ...DEFAULT_DEV_ORIGINS];
+
+  const allowedOrigins = Array.from(new Set(candidateOrigins));
+  const primaryClientOrigin =
+    allowedOrigins[0] || (isProd ? DEFAULT_PROD_ORIGINS[0] : DEFAULT_DEV_ORIGINS[0]);
+
+  return {
+    isProd,
+    allowedOrigins,
+    primaryClientOrigin,
+  };
+}
+
+export function createCorsOriginValidator(allowedOrigins = []) {
+  const normalizedSet = new Set(allowedOrigins.map(normalizeOrigin).filter(Boolean));
+  return (requestOrigin, callback) => {
+    // Allow non-browser / server-to-server requests that have no Origin header
+    if (!requestOrigin) {
+      return callback(null, true);
+    }
+    const cleanOrigin = normalizeOrigin(requestOrigin);
+    if (normalizedSet.has(cleanOrigin)) {
+      return callback(null, cleanOrigin);
+    }
+    const err = new ApiError(403, `Origin ${cleanOrigin} is not allowed by CORS policy`, {
+      code: 'CORS_FORBIDDEN',
+    });
+    return callback(err);
+  };
+}
+
+const NODE_ENV = process.env.NODE_ENV || 'development';
+const corsConfig = resolveCorsConfig({ nodeEnv: NODE_ENV });
+
 export const env = {
-  NODE_ENV: process.env.NODE_ENV || 'development',
+  NODE_ENV,
   PORT: Number(process.env.PORT) || 5000,
-  MONGODB_URI: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/tripsplit',
-  CLIENT_ORIGIN: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  MONGODB_URI:
+    process.env.MONGODB_URI ||
+    (NODE_ENV === 'production' ? '' : 'mongodb://127.0.0.1:27017/tripsplit'),
+  CLIENT_ORIGIN: corsConfig.primaryClientOrigin,
+  ALLOWED_ORIGINS: corsConfig.allowedOrigins,
   JWT_SECRET:
     process.env.JWT_SECRET ||
-    'tripsplit_fallback_dev_jwt_secret_please_override_in_env',
+    (NODE_ENV === 'production'
+      ? ''
+      : 'tripsplit_fallback_dev_jwt_secret_please_override_in_env'),
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
   COOKIE_NAME: process.env.COOKIE_NAME || 'ts_auth_token',
   INVITE_SECRET:
     process.env.INVITE_SECRET ||
-    'tripsplit_fallback_dev_invite_secret_please_override_in_env',
+    (NODE_ENV === 'production'
+      ? ''
+      : 'tripsplit_fallback_dev_invite_hmac_secret_please_override_in_env'),
 };

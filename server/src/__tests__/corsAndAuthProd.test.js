@@ -1,0 +1,132 @@
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../app.js';
+import { validateDatabaseUri } from '../config/db.js';
+import { resolveCorsConfig } from '../config/env.js';
+import { clearTestDatabase, setupTestDatabase, teardownTestDatabase } from './setup.js';
+
+const VERCEL_ORIGIN = 'https://trip-split-three-gamma.vercel.app';
+const DEV_ORIGIN = 'http://localhost:5173';
+
+describe('Production CORS, Preflight, Cross-Site Cookies & DB URI Validation', () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+
+  beforeAll(async () => {
+    await setupTestDatabase();
+  });
+
+  afterAll(async () => {
+    process.env.NODE_ENV = originalNodeEnv;
+    await teardownTestDatabase();
+  });
+
+  beforeEach(async () => {
+    await clearTestDatabase();
+  });
+
+  afterEach(() => {
+    process.env.NODE_ENV = originalNodeEnv;
+  });
+
+  it('resolves CLIENT_URL and CLIENT_ORIGIN and strips localhost in production', () => {
+    const prodFromClientUrl = resolveCorsConfig({
+      nodeEnv: 'production',
+      clientOriginEnv: DEV_ORIGIN,
+      clientUrlEnv: `${VERCEL_ORIGIN}/`,
+    });
+    expect(prodFromClientUrl.allowedOrigins).toEqual([VERCEL_ORIGIN]);
+    expect(prodFromClientUrl.primaryClientOrigin).toBe(VERCEL_ORIGIN);
+    expect(prodFromClientUrl.allowedOrigins).not.toContain(DEV_ORIGIN);
+
+    const devConfig = resolveCorsConfig({
+      nodeEnv: 'development',
+      clientOriginEnv: '',
+      clientUrlEnv: '',
+    });
+    expect(devConfig.allowedOrigins).toContain(DEV_ORIGIN);
+  });
+
+  it('handles OPTIONS preflight and registration from Vercel origin in production mode', async () => {
+    process.env.NODE_ENV = 'production';
+    const prodApp = createApp({
+      nodeEnv: 'production',
+      clientOriginEnv: '',
+      clientUrlEnv: VERCEL_ORIGIN,
+    });
+
+    // OPTIONS preflight must succeed with exact Vercel origin & credentials
+    const preflight = await request(prodApp)
+      .options('/api/auth/register')
+      .set('Origin', VERCEL_ORIGIN)
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'Content-Type');
+
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe(VERCEL_ORIGIN);
+    expect(preflight.headers['access-control-allow-credentials']).toBe('true');
+    expect(preflight.headers['access-control-allow-origin']).not.toBe('*');
+    expect(preflight.headers['access-control-allow-origin']).not.toBe(DEV_ORIGIN);
+
+    // Registration from Vercel sets HttpOnly + Secure + SameSite=None cookie for cross-site auth
+    const regRes = await request(prodApp)
+      .post('/api/auth/register')
+      .set('Origin', VERCEL_ORIGIN)
+      .send({
+        name: 'Dev',
+        email: 'dev@tripsplit.in',
+        upiId: 'dev@sbi',
+        password: 'password123',
+      });
+
+    expect(regRes.status).toBe(201);
+    expect(regRes.headers['access-control-allow-origin']).toBe(VERCEL_ORIGIN);
+    expect(regRes.headers['access-control-allow-credentials']).toBe('true');
+
+    const cookie = (regRes.headers['set-cookie']?.[0] || '').toLowerCase();
+    expect(cookie).toContain('ts_auth_token=');
+    expect(cookie).toContain('httponly');
+    expect(cookie).toContain('secure');
+    expect(cookie).toContain('samesite=none');
+  });
+
+  it('rejects localhost origin in production and allows localhost in development', async () => {
+    const prodApp = createApp({
+      nodeEnv: 'production',
+      clientOriginEnv: DEV_ORIGIN,
+      clientUrlEnv: VERCEL_ORIGIN,
+    });
+
+    const blockedLocal = await request(prodApp)
+      .post('/api/auth/login')
+      .set('Origin', DEV_ORIGIN)
+      .send({ email: 'a@b.com', password: 'password123' });
+
+    expect(blockedLocal.status).toBe(403);
+    expect(blockedLocal.headers['access-control-allow-origin']).toBeUndefined();
+
+    const devApp = createApp({
+      nodeEnv: 'development',
+      clientOriginEnv: DEV_ORIGIN,
+      clientUrlEnv: '',
+    });
+
+    const allowedLocal = await request(devApp)
+      .options('/api/auth/register')
+      .set('Origin', DEV_ORIGIN)
+      .set('Access-Control-Request-Method', 'POST');
+
+    expect(allowedLocal.status).toBe(204);
+    expect(allowedLocal.headers['access-control-allow-origin']).toBe(DEV_ORIGIN);
+    expect(allowedLocal.headers['access-control-allow-credentials']).toBe('true');
+  });
+
+  it('prevents production fallback to missing or localhost MongoDB URI', () => {
+    expect(() => validateDatabaseUri('', 'production')).toThrow(/MONGODB_URI/i);
+    expect(() =>
+      validateDatabaseUri('mongodb://127.0.0.1:27017/tripsplit', 'production')
+    ).toThrow(/cannot fall back to localhost/i);
+    expect(() =>
+      validateDatabaseUri('mongodb+srv://user:pass@cluster0.example.mongodb.net/tripsplit', 'production')
+    ).not.toThrow();
+  });
+});

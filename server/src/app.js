@@ -4,30 +4,51 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import morgan from 'morgan';
-import { env } from './config/env.js';
+import { createCorsOriginValidator, env, resolveCorsConfig } from './config/env.js';
 import apiRoutes from './routes/index.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
-export function createApp() {
+export function createApp({
+  nodeEnv = env.NODE_ENV,
+  clientOriginEnv = process.env.CLIENT_ORIGIN,
+  clientUrlEnv = process.env.CLIENT_URL,
+} = {}) {
   const app = express();
 
-  app.use(helmet());
+  // Render & Vercel sit behind reverse proxies terminating TLS
+  app.set('trust proxy', 1);
+
+  const corsConfig = resolveCorsConfig({
+    nodeEnv,
+    clientOriginEnv,
+    clientUrlEnv,
+  });
+
+  const corsOptions = {
+    origin: createCorsOriginValidator(corsConfig.allowedOrigins),
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    optionsSuccessStatus: 204,
+  };
+
   app.use(
-    cors({
-      origin: env.CLIENT_ORIGIN,
-      credentials: true,
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
     })
   );
+  app.use(cors(corsOptions));
+  app.options('*', cors(corsOptions));
   app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
 
-  if (env.NODE_ENV === 'development') {
+  if (nodeEnv === 'development') {
     app.use(morgan('dev'));
   }
 
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: env.NODE_ENV === 'test' ? 2000 : 40,
+    max: nodeEnv === 'test' ? 2000 : 40,
     standardHeaders: true,
     legacyHeaders: false,
     message: {

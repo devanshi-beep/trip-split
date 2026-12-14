@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="tsBg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="55%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#0B1320" />
+    </linearGradient>
+    <linearGradient id="tsNeedle" x1="22" y1="42" x2="42" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4C16D" />
+      <stop offset="100%" stop-color="#F08A55" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#tsBg)" />
+  <rect x="3" y="3" width="58" height="58" rx="15" stroke="#93C5FD" stroke-opacity="0.4" stroke-width="2" />
+  <circle cx="32" cy="32" r="19" stroke="#FFFFFF" stroke-width="3.2" />
+  <polygon points="42,22 35.5,35.5 28.5,28.5" fill="url(#tsNeedle)" />
+  <polygon points="22,42 28.5,28.5 35.5,35.5" fill="#E2ECF8" />
+  <circle cx="32" cy="32" r="2.8" fill="#0B1320" stroke="#FFFFFF" stroke-width="1.5" />
+</svg>

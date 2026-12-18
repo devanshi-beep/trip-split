@@ -32,9 +32,35 @@ export function buildSettlementCopyText({ payeeName, payeeUpiId, amountRupees, t
 
 export function calculateMemberBalances(members, expenses, completedSettlements = []) {
   const statsMap = new Map();
+  const orderedMembers = [...members];
+
+  const ensureMemberEntry = (memberId) => {
+    const id = String(memberId || '');
+    if (!id || statsMap.has(id)) return;
+    const fallback = {
+      id,
+      _id: id,
+      name: 'Former Member',
+      initials: 'FM',
+      upiId: '',
+      upiVerified: false,
+      color: '#CBD5E1',
+      role: 'member',
+      status: 'left',
+      paidPaise: 0,
+      sharePaise: 0,
+      settledOutPaise: 0,
+      settledInPaise: 0,
+      netPaise: 0,
+    };
+    orderedMembers.push(fallback);
+    statsMap.set(id, fallback);
+  };
+
   members.forEach((m) =>
-    statsMap.set(m.id, {
+    statsMap.set(String(m.id), {
       ...m,
+      id: String(m.id),
       paidPaise: 0,
       sharePaise: 0,
       settledOutPaise: 0,
@@ -44,30 +70,34 @@ export function calculateMemberBalances(members, expenses, completedSettlements 
   );
 
   for (const exp of expenses) {
-    if (statsMap.has(exp.paidBy)) {
-      statsMap.get(exp.paidBy).paidPaise += exp.amountPaise;
+    ensureMemberEntry(exp.paidBy);
+    if (statsMap.has(String(exp.paidBy))) {
+      statsMap.get(String(exp.paidBy)).paidPaise += exp.amountPaise;
     }
 
     for (const split of exp.splits || []) {
-      if (statsMap.has(split.memberId)) {
-        statsMap.get(split.memberId).sharePaise += split.amountPaise;
+      ensureMemberEntry(split.memberId);
+      if (statsMap.has(String(split.memberId))) {
+        statsMap.get(String(split.memberId)).sharePaise += split.amountPaise;
       }
     }
   }
 
   for (const stl of completedSettlements) {
     if (stl.status !== 'completed') continue;
-    if (statsMap.has(stl.fromMemberId)) {
-      statsMap.get(stl.fromMemberId).settledOutPaise += stl.amountPaise;
+    ensureMemberEntry(stl.fromMemberId);
+    ensureMemberEntry(stl.toMemberId);
+    if (statsMap.has(String(stl.fromMemberId))) {
+      statsMap.get(String(stl.fromMemberId)).settledOutPaise += stl.amountPaise;
     }
-    if (statsMap.has(stl.toMemberId)) {
-      statsMap.get(stl.toMemberId).settledInPaise += stl.amountPaise;
+    if (statsMap.has(String(stl.toMemberId))) {
+      statsMap.get(String(stl.toMemberId)).settledInPaise += stl.amountPaise;
     }
   }
 
   let zeroSum = 0;
-  const result = members.map((member) => {
-    const entry = statsMap.get(member.id);
+  const result = orderedMembers.map((member) => {
+    const entry = statsMap.get(String(member.id));
     entry.netPaise =
       entry.paidPaise -
       entry.sharePaise +

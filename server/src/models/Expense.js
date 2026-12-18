@@ -11,8 +11,8 @@ const splitItemSchema = new mongoose.Schema(
       type: Number,
       required: true,
       validate: {
-        validator: (v) => Number.isInteger(v) && v >= 0,
-        message: 'Split amountPaise must be a non-negative integer',
+        validator: (v) => Number.isSafeInteger(v) && v >= 0 && v <= 100000000000,
+        message: 'Split amountPaise must be a non-negative safe integer',
       },
     },
   },
@@ -72,8 +72,8 @@ const expenseSchema = new mongoose.Schema(
       type: Number,
       required: [true, 'amountPaise is required'],
       validate: {
-        validator: (v) => Number.isInteger(v) && v > 0,
-        message: 'amountPaise must be a positive integer (in paise)',
+        validator: (v) => Number.isSafeInteger(v) && v > 0 && v <= 100000000000,
+        message: 'amountPaise must be a positive safe integer (in paise)',
       },
     },
     originalCurrency: {
@@ -84,6 +84,10 @@ const expenseSchema = new mongoose.Schema(
     originalAmountMinor: {
       type: Number,
       default: null,
+      validate: {
+        validator: (v) => v === null || (Number.isSafeInteger(v) && v > 0),
+        message: 'originalAmountMinor must be a positive integer when provided',
+      },
     },
     exchangeRateToInr: {
       type: Number,
@@ -134,11 +138,21 @@ const expenseSchema = new mongoose.Schema(
 );
 
 expenseSchema.index({ tripId: 1, expenseDate: -1, createdAt: -1 });
+expenseSchema.index({ paidBy: 1 });
 
-// Enforce exact paise sum invariant before saving
+// Enforce exact paise sum invariant and unique participant split IDs before saving
 expenseSchema.pre('validate', function enforceExactSplitSum(next) {
   if (!Array.isArray(this.splits) || this.splits.length === 0) {
     return next();
+  }
+  const seenIds = new Set();
+  for (const s of this.splits) {
+    const uid = String(s.userId);
+    if (seenIds.has(uid)) {
+      this.invalidate('splits', `Duplicate split participant (${uid}) is not allowed`);
+      return next();
+    }
+    seenIds.add(uid);
   }
   const splitSum = this.splits.reduce((acc, s) => acc + (s.amountPaise || 0), 0);
   if (splitSum !== this.amountPaise) {

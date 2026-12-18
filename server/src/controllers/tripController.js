@@ -3,12 +3,16 @@ import { Trip } from '../models/Trip.js';
 import { TripMember } from '../models/TripMember.js';
 import { User } from '../models/User.js';
 import { Expense } from '../models/Expense.js';
+import { Notification } from '../models/Notification.js';
 import { Settlement } from '../models/Settlement.js';
+import { emitToTrip, evictTripRoom, evictUserFromTripRoom } from '../socket/index.js';
+import { notifyActiveTripMembers } from '../utils/notifications.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { calculateMemberBalances } from '../utils/money.js';
 import { solveMinimumSettlements } from '../utils/settlementSolver.js';
 import { signInviteToken } from '../utils/auth.js';
+import { buildLedgerMembers } from '../utils/tripLedger.js';
 import { env } from '../config/env.js';
 
 export const createTrip = asyncHandler(async (req, res) => {
@@ -87,7 +91,7 @@ export const createTrip = asyncHandler(async (req, res) => {
 });
 
 export const listTrips = asyncHandler(async (req, res) => {
-  const { status } = req.query;
+  const { status, page, limit } = req.query;
   const memberships = await TripMember.find({
     userId: req.user._id,
     status: 'active',
@@ -101,7 +105,16 @@ export const listTrips = asyncHandler(async (req, res) => {
   };
   if (status) filter.status = status;
 
-  const trips = await Trip.find(filter).sort({ createdAt: -1 }).lean();
+  let query = Trip.find(filter).sort({ createdAt: -1 });
+  let totalCount = null;
+  if (page !== undefined || limit !== undefined) {
+    const safeLimit = Number(limit) || 50;
+    const safePage = Number(page) || 1;
+    totalCount = await Trip.countDocuments(filter);
+    query = query.skip((safePage - 1) * safeLimit).limit(safeLimit);
+  }
+
+  const trips = await query.lean();
   const tripIds = trips.map((t) => t._id);
 
   const [members, expenses] = await Promise.all([
@@ -129,37 +142,44 @@ export const listTrips = asyncHandler(async (req, res) => {
   res.status(200).json({
     success: true,
     data: enriched,
+    ...(totalCount !== null
+      ? {
+          pagination: {
+            total: totalCount,
+            page: Number(page) || 1,
+            limit: Number(limit) || 50,
+            hasMore: ((Number(page) || 1) * (Number(limit) || 50)) < totalCount,
+          },
+        }
+      : {}),
   });
 });
 
 async function buildTripFinancialSnapshot(tripId) {
-  const [members, expenses, settlements] = await Promise.all([
-    TripMember.find({ tripId, status: 'active' })
+  const [allMembers, expenses, settlements] = await Promise.all([
+    TripMember.find({ tripId })
       .populate('userId', 'name email upiId avatarColor')
       .lean(),
     Expense.find({ tripId })
       .populate('paidBy', 'name email upiId avatarColor')
+      .populate('splits.userId', 'name email upiId avatarColor')
       .sort({ expenseDate: -1, createdAt: -1 })
       .lean(),
-    Settlement.find({ tripId }).sort({ createdAt: -1 }).lean(),
+    Settlement.find({ tripId })
+      .populate('fromUserId', 'name email upiId avatarColor')
+      .populate('toUserId', 'name email upiId avatarColor')
+      .sort({ createdAt: -1 })
+      .lean(),
   ]);
 
-  const memberMetaMap = new Map();
-  const memberIds = [];
-  for (const m of members) {
-    const u = m.userId && typeof m.userId === 'object' ? m.userId : { _id: m.userId };
-    const uid = String(u._id);
-    memberIds.push(uid);
-    memberMetaMap.set(uid, {
-      name: u.name || 'Member',
-      email: u.email || '',
-      upiId: u.upiId || '',
-      avatarColor: u.avatarColor || '#FCEAD7',
-      role: m.role || 'member',
-    });
-  }
-
+  const members = allMembers.filter((m) => m.status === 'active');
   const completedSettlements = settlements.filter((s) => s.status === 'completed');
+  const { memberIds, memberMetaMap } = buildLedgerMembers(
+    allMembers,
+    expenses,
+    completedSettlements
+  );
+
   const rawBalances = calculateMemberBalances(memberIds, expenses, completedSettlements);
   const balances = rawBalances.map((b) => ({
     ...b,
@@ -250,7 +270,10 @@ export const deleteTrip = asyncHandler(async (req, res) => {
     TripMember.deleteMany({ tripId }),
     Expense.deleteMany({ tripId }),
     Settlement.deleteMany({ tripId }),
+    Notification.deleteMany({ tripId }),
   ]);
+
+  await evictTripRoom(tripId);
 
   res.status(200).json({
     success: true,
@@ -299,6 +322,22 @@ export const addTripMember = asyncHandler(async (req, res) => {
 
   const populated = await member.populate('userId', 'name email upiId avatarColor');
 
+  const tripDoc = await Trip.findById(tripId).select('title').lean();
+  const joinedName = populated.userId?.name || 'A new traveler';
+  await notifyActiveTripMembers({
+    tripId,
+    actorId: req.user._id,
+    category: 'member_joined',
+    title: `Member joined ${tripDoc?.title || 'trip'}`,
+    message: `${joinedName} was added to ${tripDoc?.title || 'the trip'}.`,
+    metadata: { tripId: String(tripId), memberUserId: String(targetUser._id) },
+  }).catch(() => {});
+
+  emitToTrip(tripId, 'trip:member_updated', {
+    tripId: String(tripId),
+    actorId: String(req.user._id),
+  });
+
   res.status(201).json({
     success: true,
     data: populated,
@@ -339,6 +378,13 @@ export const removeTripMember = asyncHandler(async (req, res) => {
   targetMembership.status = 'left';
   await targetMembership.save();
 
+  await evictUserFromTripRoom(tripId, memberUserId);
+  emitToTrip(tripId, 'trip:member_updated', {
+    tripId: String(tripId),
+    action: 'removed',
+    userId: String(memberUserId),
+  });
+
   res.status(200).json({
     success: true,
     data: {
@@ -350,7 +396,7 @@ export const removeTripMember = asyncHandler(async (req, res) => {
 
 export const manageTripInvite = asyncHandler(async (req, res) => {
   const trip = req.trip;
-  const { regenerate = false, inviteEnabled, expiresInDays = 7 } = req.body;
+  const { regenerate = false, inviteEnabled, expiresInDays } = req.body;
 
   if (regenerate) {
     trip.inviteCode = crypto.randomBytes(6).toString('hex').toUpperCase();
@@ -361,8 +407,9 @@ export const manageTripInvite = asyncHandler(async (req, res) => {
     trip.inviteEnabled = inviteEnabled;
   }
 
-  if (regenerate || expiresInDays) {
-    trip.inviteExpiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000);
+  if (regenerate || expiresInDays !== undefined) {
+    const days = expiresInDays ?? 7;
+    trip.inviteExpiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
   }
 
   await trip.save();

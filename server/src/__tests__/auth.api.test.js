@@ -1,7 +1,9 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { env } from '../config/env.js';
 import { createApp } from '../app.js';
 import { User } from '../models/User.js';
+import { setMailSenderForTesting } from '../utils/mailer.js';
 import {
   clearTestDatabase,
   setupTestDatabase,
@@ -122,39 +124,84 @@ describe('Authentication, Bcrypt, JWT Cookies & User Profile APIs', () => {
     expect(afterLogout.status).toBe(401);
   });
 
-  it('supports forgot-password verification and single-use password reset', async () => {
-    await request(app).post('/api/auth/register').send({
+  it('enforces Option B email-only password reset, invalidates all existing sessions, and supports password change, export, and account deletion', async () => {
+    const existingAgent = request.agent(app);
+    await existingAgent.post('/api/auth/register').send({
       name: 'Kabir Verma',
       email: 'kabir@tripsplit.in',
       upiId: 'kabir@okicici',
       password: 'oldPassword123',
     });
 
-    const wrongUpi = await request(app).post('/api/auth/forgot-password').send({
-      email: 'kabir@tripsplit.in',
-      name: 'Kabir Verma',
-      upiId: 'wrong@okicici',
-    });
-    expect(wrongUpi.status).toBe(400);
+    // Without email delivery configured in test/prod, forgot-password refuses cleanly without leaking env var names or tokens
+    setMailSenderForTesting(null);
+    const prevResendKey = env.RESEND_API_KEY;
+    const prevWebhookUrl = env.EMAIL_WEBHOOK_URL;
+    env.RESEND_API_KEY = '';
+    env.EMAIL_WEBHOOK_URL = '';
+    try {
+      const unconfigured = await request(app).post('/api/auth/forgot-password').send({
+        email: 'kabir@tripsplit.in',
+      });
+      expect(unconfigured.status).toBe(503);
+      expect(unconfigured.body.error.message).not.toMatch(/RESEND_API_KEY|EMAIL_WEBHOOK_URL/);
 
-    const verifyRes = await request(app).post('/api/auth/forgot-password').send({
-      email: 'kabir@tripsplit.in',
-      name: 'Kabir Verma',
-      upiId: 'kabir@okicici',
+      // In local development mode, logs reset link to server console only while still omitting resetToken from HTTP JSON
+      const prevNodeEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'development';
+      try {
+        const devForgotRes = await request(app)
+          .post('/api/auth/forgot-password')
+          .set('Origin', 'http://localhost:4173')
+          .send({ email: 'kabir@tripsplit.in' });
+        expect(devForgotRes.status).toBe(200);
+        expect(devForgotRes.body.data.sent).toBe(true);
+        expect(devForgotRes.body.data.resetToken).toBeUndefined();
+      } finally {
+        process.env.NODE_ENV = prevNodeEnv;
+      }
+    } finally {
+      env.RESEND_API_KEY = prevResendKey;
+      env.EMAIL_WEBHOOK_URL = prevWebhookUrl;
+    }
+
+    // With email transport configured, delivers token out-of-band without returning it in HTTP JSON
+    let deliveredResetUrl = '';
+    setMailSenderForTesting(async ({ resetUrl }) => {
+      deliveredResetUrl = resetUrl;
     });
-    expect(verifyRes.status).toBe(200);
-    expect(verifyRes.body.data.resetToken).toBeTruthy();
+
+    const unknownEmailRes = await request(app).post('/api/auth/forgot-password').send({
+      email: 'nobody@tripsplit.in',
+    });
+    expect(unknownEmailRes.status).toBe(200);
+    expect(unknownEmailRes.body.data.resetToken).toBeUndefined();
+    expect(deliveredResetUrl).toBe('');
+
+    const forgotRes = await request(app).post('/api/auth/forgot-password').send({
+      email: 'kabir@tripsplit.in',
+    });
+    expect(forgotRes.status).toBe(200);
+    expect(forgotRes.body.data.resetToken).toBeUndefined();
+    expect(deliveredResetUrl).toContain('token=');
+
+    const parsedToken = new URL(deliveredResetUrl).searchParams.get('token');
+    expect(parsedToken).toBeTruthy();
 
     const resetRes = await request(app).post('/api/auth/reset-password').send({
-      token: verifyRes.body.data.resetToken,
+      token: parsedToken,
       newPassword: 'newStrongPassword456',
     });
     expect(resetRes.status).toBe(200);
     expect(resetRes.body.data.reset).toBe(true);
 
+    // Existing JWT cookie on another device is immediately invalidated
+    const staleMe = await existingAgent.get('/api/auth/me');
+    expect(staleMe.status).toBe(401);
+
     // Token cannot be reused
     const reuseRes = await request(app).post('/api/auth/reset-password').send({
-      token: verifyRes.body.data.resetToken,
+      token: parsedToken,
       newPassword: 'anotherPassword789',
     });
     expect(reuseRes.status).toBe(400);
@@ -166,10 +213,39 @@ describe('Authentication, Bcrypt, JWT Cookies & User Profile APIs', () => {
     });
     expect(oldLogin.status).toBe(401);
 
-    const newLogin = await request(app).post('/api/auth/login').send({
+    const loggedInAgent = request.agent(app);
+    const newLogin = await loggedInAgent.post('/api/auth/login').send({
       email: 'kabir@tripsplit.in',
       password: 'newStrongPassword456',
     });
     expect(newLogin.status).toBe(200);
+
+    // Authenticated password change
+    const changePw = await loggedInAgent.post('/api/users/me/password').send({
+      currentPassword: 'newStrongPassword456',
+      newPassword: 'evenNewerPassword789',
+    });
+    expect(changePw.status).toBe(200);
+
+    // Data export
+    const exportRes = await loggedInAgent.get('/api/users/me/export');
+    expect(exportRes.status).toBe(200);
+    expect(exportRes.body.data.user.email).toBe('kabir@tripsplit.in');
+
+    // Account deletion rejects wrong password and succeeds with right password
+    const badDel = await loggedInAgent
+      .delete('/api/users/me')
+      .send({ password: 'wrong' });
+    expect(badDel.status).toBe(401);
+
+    const goodDel = await loggedInAgent
+      .delete('/api/users/me')
+      .send({ password: 'evenNewerPassword789' });
+    expect(goodDel.status).toBe(200);
+
+    const afterDel = await loggedInAgent.get('/api/auth/me');
+    expect(afterDel.status).toBe(401);
+
+    setMailSenderForTesting(null);
   });
 });

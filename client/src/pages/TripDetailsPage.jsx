@@ -4,8 +4,10 @@ import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowLeft,
+  BellRing,
   Calendar,
   CheckCircle2,
+  Clock,
   Copy,
   Edit3,
   FileText,
@@ -22,6 +24,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { RouteConnector } from '../components/illustrations/TravelIllustrations';
+import { SettlementHistoryPanel } from '../components/settlements/SettlementHistoryPanel';
 import { SmartImage } from '../components/ui/SmartImage';
 import { AnimatedCounter } from '../components/ui/AnimatedCounter';
 import { ExpenseTimelineRow } from '../components/expenses/ExpenseTimelineRow';
@@ -49,6 +52,8 @@ export function TripDetailsPage() {
   const {
     user,
     trips,
+    settlementHistory,
+    reminderStatus,
     computedByTrip,
     viewState,
     setViewState,
@@ -58,6 +63,8 @@ export function TripDetailsPage() {
     deleteExpense,
     canModifyExpense,
     markSettlementCompleted,
+    initiateSettlementWorkflow,
+    sendPaymentReminder,
     updateTrip,
     deleteTrip,
     addTripMember,
@@ -117,9 +124,23 @@ export function TripDetailsPage() {
     setEditing(true);
   };
 
+  const [confirmingDeleteTrip, setConfirmingDeleteTrip] = useState(false);
+  const [deletingTrip, setDeletingTrip] = useState(false);
+  const [confirmRemoveMemberId, setConfirmRemoveMemberId] = useState(null);
+  const [managingInvite, setManagingInvite] = useState(false);
+  const [settlingTransferId, setSettlingTransferId] = useState(null);
+  const [startingTransferId, setStartingTransferId] = useState(null);
+  const [remindingTransferId, setRemindingTransferId] = useState(null);
+
+  const tripHistory = (settlementHistory || []).filter((s) => s.tripId === trip?.id);
+
   const handleSaveTripEdit = async (e) => {
     e.preventDefault();
     if (!trip) return;
+    if (!editTitle.trim() || editTitle.trim().length < 2) {
+      showToast('Trip title must be at least 2 characters', 'error');
+      return;
+    }
     try {
       await updateTrip(trip.id, {
         title: editTitle.trim(),
@@ -136,12 +157,20 @@ export function TripDetailsPage() {
   };
 
   const handleDeleteTrip = async () => {
-    if (!trip) return;
+    if (!trip || deletingTrip) return;
+    if (!confirmingDeleteTrip) {
+      setConfirmingDeleteTrip(true);
+      return;
+    }
+    setDeletingTrip(true);
     try {
       await deleteTrip(trip.id);
       navigate('/trips');
     } catch (err) {
       showToast(extractApiErrorMessage(err, 'Could not delete trip'), 'error');
+      setConfirmingDeleteTrip(false);
+    } finally {
+      setDeletingTrip(false);
     }
   };
 
@@ -158,13 +187,67 @@ export function TripDetailsPage() {
   };
 
   const handleRemoveMember = async (memberUserId) => {
+    if (confirmRemoveMemberId !== memberUserId) {
+      setConfirmRemoveMemberId(memberUserId);
+      return;
+    }
     try {
       const res = await removeTripMember(trip.id, memberUserId);
+      setConfirmRemoveMemberId(null);
       if (res?.leftTrip) {
         navigate('/trips');
       }
     } catch (err) {
       showToast(extractApiErrorMessage(err, 'Could not remove member'), 'error');
+      setConfirmRemoveMemberId(null);
+    }
+  };
+
+  const handleInviteAction = async (options) => {
+    if (!trip || managingInvite) return;
+    setManagingInvite(true);
+    try {
+      await rotateTripInvite(trip.id, options);
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Could not update invitation settings'), 'error');
+    } finally {
+      setManagingInvite(false);
+    }
+  };
+
+  const handleQuickMarkCompleted = async (transfer) => {
+    if (settlingTransferId) return;
+    setSettlingTransferId(transfer.id);
+    try {
+      await markSettlementCompleted(transfer);
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Could not confirm settlement'), 'error');
+    } finally {
+      setSettlingTransferId(null);
+    }
+  };
+
+  const handleStartWorkflow = async (transfer) => {
+    if (startingTransferId) return;
+    setStartingTransferId(transfer.id);
+    try {
+      await initiateSettlementWorkflow(transfer);
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Could not start pending settlement'), 'error');
+    } finally {
+      setStartingTransferId(null);
+    }
+  };
+
+  const handleSendReminder = async (transfer) => {
+    if (remindingTransferId) return;
+    setRemindingTransferId(transfer.id);
+    try {
+      await sendPaymentReminder(transfer);
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Could not send reminder'), 'error');
+    } finally {
+      setRemindingTransferId(null);
     }
   };
 
@@ -191,13 +274,42 @@ export function TripDetailsPage() {
                 </button>
                 <button
                   type="button"
-                  className="squircle-btn"
+                  className={confirmingDeleteTrip ? '' : 'squircle-btn'}
                   aria-label="Delete trip"
+                  disabled={deletingTrip}
                   onClick={handleDeleteTrip}
-                  style={{ color: 'var(--accent-danger)' }}
+                  style={
+                    confirmingDeleteTrip
+                      ? {
+                          border: 'none',
+                          borderRadius: 9999,
+                          background: 'var(--accent-danger)',
+                          color: '#FFFFFF',
+                          padding: '8px 14px',
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                        }
+                      : { color: 'var(--accent-danger)' }
+                  }
                 >
-                  <Trash2 size={16} />
+                  {confirmingDeleteTrip ? (deletingTrip ? 'Deleting...' : 'Confirm Delete') : <Trash2 size={16} />}
                 </button>
+                {confirmingDeleteTrip && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingDeleteTrip(false)}
+                    style={{
+                      border: '1px solid var(--border-medium)',
+                      background: 'var(--surface-white)',
+                      borderRadius: 9999,
+                      padding: '8px 12px',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                    }}
+                  >
+                    Cancel
+                  </button>
+                )}
               </>
             )}
             <Link
@@ -411,14 +523,20 @@ export function TripDetailsPage() {
                 style={{
                   position: 'relative',
                   zIndex: 2,
-                  padding: 16,
+                  padding: '14px 14px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: 12,
+                  gap: 8,
+                  maxWidth: '100%',
                 }}
               >
-                <Link to="/trips" className="squircle-btn glass-panel" aria-label="Back to My Trips">
+                <Link
+                  to="/trips"
+                  className="squircle-btn glass-panel"
+                  aria-label="Back to My Trips"
+                  style={{ flexShrink: 0 }}
+                >
                   <ArrowLeft size={18} />
                 </Link>
                 <span
@@ -428,20 +546,28 @@ export function TripDetailsPage() {
                     alignItems: 'center',
                     gap: 6,
                     fontWeight: 700,
-                    fontSize: '0.84rem',
-                    padding: '7px 14px',
+                    fontSize: '0.8rem',
+                    padding: '6px 12px',
                     borderRadius: 9999,
+                    minWidth: 0,
+                    maxWidth: 'calc(100% - 104px)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
                   }}
                 >
-                  <MapPin size={14} />
-                  {trip.location ? `${trip.location} · ` : ''}
-                  {isOwner ? 'Owner' : 'Member'}
+                  <MapPin size={14} style={{ flexShrink: 0 }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {trip.location ? `${trip.location} · ` : ''}
+                    {isOwner ? 'Owner' : 'Member'}
+                  </span>
                 </span>
                 <button
                   type="button"
                   className="squircle-btn glass-panel"
                   onClick={copyInviteLink}
                   aria-label="Share trip invite link"
+                  style={{ flexShrink: 0 }}
                 >
                   <Share2 size={17} />
                 </button>
@@ -750,24 +876,42 @@ export function TripDetailsPage() {
                     Copy Invite Link
                   </button>
                   {isOwner && (
-                    <button
-                      type="button"
-                      onClick={() => rotateTripInvite(trip.id, { regenerate: true })}
-                      style={{
-                        border: '1px solid var(--border-medium)',
-                        background: 'var(--surface-white)',
-                        borderRadius: 9999,
-                        padding: '6px 11px',
-                        fontSize: '0.77rem',
-                        fontWeight: 600,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                      }}
-                    >
-                      <RefreshCw size={12} />
-                      Rotate Link
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        disabled={managingInvite}
+                        onClick={() => handleInviteAction({ regenerate: true })}
+                        style={{
+                          border: '1px solid var(--border-medium)',
+                          background: 'var(--surface-white)',
+                          borderRadius: 9999,
+                          padding: '6px 11px',
+                          fontSize: '0.77rem',
+                          fontWeight: 600,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                      >
+                        <RefreshCw size={12} />
+                        {managingInvite ? 'Updating...' : 'Rotate Link'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={managingInvite}
+                        onClick={() => handleInviteAction({ inviteEnabled: trip.inviteEnabled === false })}
+                        style={{
+                          border: '1px solid var(--border-medium)',
+                          background: 'var(--surface-white)',
+                          borderRadius: 9999,
+                          padding: '6px 11px',
+                          fontSize: '0.77rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {trip.inviteEnabled === false ? 'Enable Link' : 'Disable Link'}
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -1027,26 +1171,56 @@ export function TripDetailsPage() {
                         </span>
 
                         {canRemove && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveMember(m.id)}
-                            aria-label={isSelf ? 'Leave trip' : `Remove ${m.name}`}
-                            style={{
-                              border: '1px solid var(--border-subtle)',
-                              background: 'var(--surface-white)',
-                              borderRadius: 9999,
-                              padding: '5px 10px',
-                              fontSize: '0.75rem',
-                              fontWeight: 600,
-                              color: 'var(--accent-danger)',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                            }}
-                          >
-                            <LogOut size={12} />
-                            {isSelf ? 'Leave' : 'Remove'}
-                          </button>
+                          <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveMember(m.id)}
+                              aria-label={isSelf ? 'Leave trip' : `Remove ${m.name}`}
+                              style={{
+                                border: '1px solid var(--border-subtle)',
+                                background:
+                                  confirmRemoveMemberId === m.id
+                                    ? 'var(--accent-danger)'
+                                    : 'var(--surface-white)',
+                                borderRadius: 9999,
+                                padding: '5px 10px',
+                                fontSize: '0.75rem',
+                                fontWeight: 600,
+                                color:
+                                  confirmRemoveMemberId === m.id
+                                    ? '#FFFFFF'
+                                    : 'var(--accent-danger)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                              }}
+                            >
+                              <LogOut size={12} />
+                              {confirmRemoveMemberId === m.id
+                                ? isSelf
+                                  ? 'Confirm Leave'
+                                  : 'Confirm Remove'
+                                : isSelf
+                                ? 'Leave'
+                                : 'Remove'}
+                            </button>
+                            {confirmRemoveMemberId === m.id && (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveMemberId(null)}
+                                style={{
+                                  border: '1px solid var(--border-subtle)',
+                                  background: 'var(--surface-white)',
+                                  borderRadius: 9999,
+                                  padding: '5px 9px',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Cancel
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -1114,114 +1288,148 @@ export function TripDetailsPage() {
                   All members in this trip are completely settled!
                 </div>
               ) : (
-                computed.pendingTransfers.map((t) => (
-                  <div
-                    key={t.id}
-                    style={{
-                      background: 'var(--surface-white)',
-                      borderRadius: 'var(--radius-lg)',
-                      padding: 18,
-                      boxShadow: 'var(--shadow-soft)',
-                      display: 'grid',
-                      gap: 12,
-                    }}
-                  >
-                    <RouteConnector
-                      fromLabel={t.fromMember.name}
-                      toLabel={`${t.toMember.name} · ${formatPaise(t.amountPaise)}`}
-                    />
-                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                      <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-                        Recipient UPI: <strong>{t.upiId}</strong>
-                      </span>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(t.upiId);
-                            showToast(`Copied UPI ID: ${t.upiId}`);
-                          }}
-                          style={{
-                            border: '1px solid var(--border-subtle)',
-                            background: 'var(--bg-canvas)',
-                            borderRadius: 9999,
-                            padding: '8px 13px',
-                            fontSize: '0.78rem',
-                            fontWeight: 600,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5,
-                          }}
-                        >
-                          <Copy size={12} />
-                          Copy UPI
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => markSettlementCompleted(t)}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 6,
-                            border: 'none',
-                            borderRadius: 9999,
-                            background: 'var(--btn-ink)',
-                            color: '#FFFFFF',
-                            padding: '8px 15px',
-                            fontSize: '0.82rem',
-                            fontWeight: 600,
-                          }}
-                        >
-                          <CheckCircle2 size={14} />
-                          Mark Completed
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
+                computed.pendingTransfers.map((t) => {
+                  const remindKey = `${trip.id}:${t.fromMember.id}:${t.toMember.id}`;
+                  const remInfo = reminderStatus?.[remindKey];
+                  const canRemind =
+                    (String(user?.id) === String(t.toMember.id) || isOwner) &&
+                    String(user?.id) !== String(t.fromMember.id);
+                  const canInitiate =
+                    String(user?.id) === String(t.fromMember.id) || isOwner;
 
-              {/* Trip Settlement History */}
-              {computed.tripCompleted && computed.tripCompleted.length > 0 && (
-                <div
-                  style={{
-                    background: 'var(--surface-white)',
-                    borderRadius: 'var(--radius-xl)',
-                    padding: 18,
-                    boxShadow: 'var(--shadow-soft)',
-                    display: 'grid',
-                    gap: 10,
-                  }}
-                >
-                  <h4 className="editorial-heading" style={{ fontSize: '1.05rem', fontWeight: 700 }}>
-                    Completed Trip Settlements ({computed.tripCompleted.length})
-                  </h4>
-                  {computed.tripCompleted.map((stl) => (
+                  return (
                     <div
-                      key={stl.id}
+                      key={t.id}
+                      className="ts-3d-card"
                       style={{
-                        background: 'var(--bg-canvas)',
-                        borderRadius: 12,
-                        padding: '10px 14px',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: 8,
-                        fontSize: '0.82rem',
+                        background: 'var(--surface-white)',
+                        borderRadius: 'var(--radius-lg)',
+                        border: '1px solid var(--border-subtle)',
+                        padding: 18,
+                        display: 'grid',
+                        gap: 12,
                       }}
                     >
-                      <span>
-                        <strong>{stl.fromName || stl.fromMemberId}</strong> →{' '}
-                        <strong>{stl.toName || stl.toMemberId}</strong> · Ref {stl.upiRef || 'Manual'}
-                      </span>
-                      <strong className="tabular-nums" style={{ color: 'var(--accent-success)' }}>
-                        {formatPaise(stl.amountPaise)} ✓
-                      </strong>
+                      <RouteConnector
+                        fromLabel={t.fromMember.name}
+                        toLabel={`${t.toMember.name} · ${formatPaise(t.amountPaise)}`}
+                      />
+                      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                        <div style={{ display: 'grid', gap: 3 }}>
+                          <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                            Recipient UPI: <strong>{t.upiId}</strong>
+                          </span>
+                          {remInfo?.lastRemindedAt && (
+                            <span style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
+                              Last reminded:{' '}
+                              {new Date(remInfo.lastRemindedAt).toLocaleString('en-IN', {
+                                dateStyle: 'short',
+                                timeStyle: 'short',
+                              })}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(t.upiId);
+                              showToast(`Copied UPI ID: ${t.upiId}`);
+                            }}
+                            style={{
+                              border: '1px solid var(--border-subtle)',
+                              background: 'var(--bg-canvas)',
+                              borderRadius: 9999,
+                              padding: '8px 13px',
+                              fontSize: '0.78rem',
+                              fontWeight: 600,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                            }}
+                          >
+                            <Copy size={12} />
+                            Copy UPI
+                          </button>
+                          {canRemind && (
+                            <button
+                              type="button"
+                              disabled={remindingTransferId === t.id}
+                              onClick={() => handleSendReminder(t)}
+                              style={{
+                                border: '1px solid rgba(244, 193, 109, 0.35)',
+                                background: 'rgba(244, 193, 109, 0.14)',
+                                color: '#F4C16D',
+                                borderRadius: 9999,
+                                padding: '8px 13px',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                              }}
+                            >
+                              <BellRing size={13} />
+                              {remindingTransferId === t.id ? 'Sending...' : 'Remind'}
+                            </button>
+                          )}
+                          {canInitiate && (
+                            <button
+                              type="button"
+                              disabled={startingTransferId === t.id}
+                              onClick={() => handleStartWorkflow(t)}
+                              style={{
+                                border: '1px solid rgba(125, 211, 252, 0.35)',
+                                background: 'rgba(125, 211, 252, 0.12)',
+                                color: '#7DD3FC',
+                                borderRadius: 9999,
+                                padding: '8px 13px',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                              }}
+                            >
+                              <Clock size={13} />
+                              {startingTransferId === t.id ? 'Starting...' : 'Start UPI Handoff'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={Boolean(settlingTransferId)}
+                            onClick={() => handleQuickMarkCompleted(t)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              border: 'none',
+                              borderRadius: 9999,
+                              background: 'var(--btn-ink)',
+                              color: '#FFFFFF',
+                              padding: '8px 15px',
+                              fontSize: '0.82rem',
+                              fontWeight: 600,
+                              opacity: settlingTransferId === t.id ? 0.7 : 1,
+                            }}
+                          >
+                            <CheckCircle2 size={14} />
+                            {settlingTransferId === t.id ? 'Confirming...' : 'Mark Completed'}
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  ))}
-                </div>
+                  );
+                })
               )}
+
+              {/* Full Trip Settlement History & Verification Workflow */}
+              <SettlementHistoryPanel
+                records={tripHistory}
+                members={trip.members}
+                tripRole={trip.currentUserRole}
+                title="Trip Settlement History"
+              />
             </div>
           )}
         </div>

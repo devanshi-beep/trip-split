@@ -26,6 +26,8 @@ export function JoinTripPage() {
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState('');
 
+  const [retryTick, setRetryTick] = useState(0);
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -43,7 +45,7 @@ export function JoinTripPage() {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, retryTick]);
 
   const handleJoin = async () => {
     if (!isAuthenticated) {
@@ -96,7 +98,7 @@ export function JoinTripPage() {
           <ErrorState
             title="Invitation Unavailable"
             description={error}
-            onRetry={() => navigate('/')}
+            onRetry={() => setRetryTick((prev) => prev + 1)}
           />
         )}
 
@@ -184,6 +186,19 @@ export function JoinTripPage() {
                     : 'Join This Trip'
                   : 'Sign In to Join Trip'}
               </button>
+
+              {!isAuthenticated && (
+                <div style={{ textAlign: 'center', fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+                  New to Trip Split?{' '}
+                  <Link
+                    to="/signup"
+                    state={{ from: location }}
+                    style={{ color: 'var(--accent-terracotta)', fontWeight: 700 }}
+                  >
+                    Create an account &amp; join
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         )}

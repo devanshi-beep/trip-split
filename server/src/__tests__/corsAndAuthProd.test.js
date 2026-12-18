@@ -8,6 +8,7 @@ import { clearTestDatabase, setupTestDatabase, teardownTestDatabase } from './se
 
 const VERCEL_ORIGIN = 'https://trip-split-three-gamma.vercel.app';
 const DEV_ORIGIN = 'http://localhost:5173';
+const PREVIEW_ORIGIN = 'http://localhost:4173';
 
 describe('Production CORS, Preflight, Cross-Site Cookies & DB URI Validation', () => {
   const originalNodeEnv = process.env.NODE_ENV;
@@ -45,6 +46,7 @@ describe('Production CORS, Preflight, Cross-Site Cookies & DB URI Validation', (
       clientUrlEnv: '',
     });
     expect(devConfig.allowedOrigins).toContain(DEV_ORIGIN);
+    expect(devConfig.allowedOrigins).toContain(PREVIEW_ORIGIN);
   });
 
   it('handles OPTIONS preflight and registration from Vercel origin in production mode', async () => {
@@ -119,6 +121,15 @@ describe('Production CORS, Preflight, Cross-Site Cookies & DB URI Validation', (
     expect(allowedLocal.status).toBe(204);
     expect(allowedLocal.headers['access-control-allow-origin']).toBe(DEV_ORIGIN);
     expect(allowedLocal.headers['access-control-allow-credentials']).toBe('true');
+
+    const allowedPreview = await request(devApp)
+      .options('/api/auth/forgot-password')
+      .set('Origin', PREVIEW_ORIGIN)
+      .set('Access-Control-Request-Method', 'POST');
+
+    expect(allowedPreview.status).toBe(204);
+    expect(allowedPreview.headers['access-control-allow-origin']).toBe(PREVIEW_ORIGIN);
+    expect(allowedPreview.headers['access-control-allow-credentials']).toBe('true');
   });
 
   it('prevents production fallback to missing or localhost MongoDB URI', () => {

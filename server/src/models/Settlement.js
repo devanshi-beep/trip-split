@@ -6,7 +6,14 @@ const auditEntrySchema = new mongoose.Schema(
     action: {
       type: String,
       required: true,
-      enum: ['confirmed', 'note_updated'],
+      enum: [
+        'initiated',
+        'proof_submitted',
+        'confirmed',
+        'disputed',
+        'cancelled',
+        'note_updated',
+      ],
     },
     actorId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -52,14 +59,19 @@ const settlementSchema = new mongoose.Schema(
       type: Number,
       required: true,
       validate: {
-        validator: (v) => Number.isInteger(v) && v > 0,
-        message: 'Settlement amountPaise must be a positive integer',
+        validator: (v) => Number.isSafeInteger(v) && v > 0 && v <= 100000000000,
+        message: 'Settlement amountPaise must be a positive safe integer',
       },
     },
     status: {
       type: String,
-      enum: ['pending', 'completed'],
+      enum: ['pending', 'awaiting_verification', 'completed', 'disputed', 'cancelled'],
       default: 'completed',
+    },
+    paymentMethod: {
+      type: String,
+      enum: ['upi', 'manual'],
+      default: 'upi',
     },
     upiId: {
       type: String,
@@ -73,6 +85,7 @@ const settlementSchema = new mongoose.Schema(
     upiRef: {
       type: String,
       trim: true,
+      maxlength: 80,
       default: '',
     },
     note: {
@@ -86,9 +99,47 @@ const settlementSchema = new mongoose.Schema(
       ref: 'User',
       default: null,
     },
+    initiatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    submittedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    verifiedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    cancelledBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    disputeReason: {
+      type: String,
+      trim: true,
+      maxlength: 240,
+      default: '',
+    },
+    submittedAt: {
+      type: Date,
+      default: null,
+    },
+    disputedAt: {
+      type: Date,
+      default: null,
+    },
+    cancelledAt: {
+      type: Date,
+      default: null,
+    },
     completedAt: {
       type: Date,
-      default: Date.now,
+      default: null,
     },
     auditTrail: {
       type: [auditEntrySchema],
@@ -99,5 +150,7 @@ const settlementSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+settlementSchema.index({ tripId: 1, status: 1, completedAt: -1, createdAt: -1 });
 
 export const Settlement = mongoose.model('Settlement', settlementSchema);

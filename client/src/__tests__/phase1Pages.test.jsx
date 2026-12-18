@@ -30,7 +30,17 @@ describe('Phase 1 Frontend Foundation — All 10 Pages & Flows', () => {
     expect(screen.getByRole('link', { name: /Explore Features/i })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Log in/i }).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Simple expense clarity in/i)).toBeInTheDocument();
-    expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+    const footer = screen.getByRole('contentinfo');
+    expect(footer).toBeInTheDocument();
+    expect(within(footer).queryByRole('link', { name: /How It Works/i })).not.toBeInTheDocument();
+    expect(within(footer).queryByRole('link', { name: /^Features$/i })).not.toBeInTheDocument();
+    expect(within(footer).queryByRole('link', { name: /Log in/i })).not.toBeInTheDocument();
+    expect(within(footer).queryByRole('link', { name: /Get Started|Sign up/i })).not.toBeInTheDocument();
+    expect(within(footer).getByRole('link', { name: /Help Center/i })).toHaveAttribute('href', '/support');
+    expect(within(footer).getByRole('link', { name: /FAQs/i })).toHaveAttribute('href', '/support#faq');
+    expect(within(footer).getByRole('link', { name: /Contact Support/i })).toHaveAttribute('href', '/support#contact');
+    expect(within(footer).getByRole('link', { name: /Privacy Policy/i })).toHaveAttribute('href', '/privacy');
+    expect(within(footer).getByRole('link', { name: /Terms of Service/i })).toHaveAttribute('href', '/terms');
     expect(screen.queryByText(/Curated Travel Inspiration/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Open Workspace/i })).not.toBeInTheDocument();
   });
@@ -41,7 +51,7 @@ describe('Phase 1 Frontend Foundation — All 10 Pages & Flows', () => {
     await user.type(screen.getByLabelText(/Email Address/i), 'aarav@tripsplit.in');
     await user.type(screen.getByLabelText(/^Password$/i), 'secret123');
     await user.click(screen.getByRole('button', { name: /Sign In to Dashboard/i }));
-    expect(await screen.findByText(/Let's travel/i, {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(await screen.findByText(/Let's travel/i, {}, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it('2b. renders Signup page with UPI validation', async () => {

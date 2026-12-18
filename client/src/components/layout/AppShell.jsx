@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeftRight,
   BarChart3,
-  Bell,
   Compass,
   Home,
   LogOut,
@@ -17,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useTrips } from '../../context/TripContext';
 import { AddExpenseModal } from '../expenses/AddExpenseModal';
+import { NotificationCenter } from '../ui/NotificationCenter';
 import { ViewStateBar } from '../ui/StateViews';
 
 const NAV_ITEMS = [
@@ -52,6 +52,15 @@ export function AppShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [mobileMenuOpen]);
 
   return (
     <div className="app-container">
@@ -176,10 +185,10 @@ export function AppShell({
           />
           <span>
             {realtimeConnected
-              ? 'Live Socket.IO Sync'
+              ? 'Live Sync Active'
               : isPreviewMode
               ? 'Local Preview Mode'
-              : 'Sync Connected'}
+              : 'Reconnecting Sync...'}
           </span>
         </div>
 
@@ -267,7 +276,7 @@ export function AppShell({
                 width: 38,
                 height: 38,
                 borderRadius: 13,
-                background: user.avatarColor,
+                background: user?.avatarColor || '#FCEAD7',
                 color: '#132033',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -277,7 +286,7 @@ export function AppShell({
                 flexShrink: 0,
               }}
             >
-              {user.initials}
+              {user?.initials || 'TS'}
             </span>
             <div style={{ minWidth: 0 }}>
               <div
@@ -289,7 +298,7 @@ export function AppShell({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {user.name}
+                {user?.name || 'Traveler'}
               </div>
               <div
                 style={{
@@ -300,7 +309,7 @@ export function AppShell({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {user.upiId}
+                {user?.upiId || 'No UPI set'}
               </div>
             </div>
           </Link>
@@ -365,40 +374,11 @@ export function AppShell({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            {showStatePreview && (
+            {showStatePreview && (isPreviewMode || import.meta.env.DEV) && (
               <ViewStateBar viewState={viewState} onChange={setViewState} />
             )}
             {headerActions}
-            <Link
-              to="/settlements"
-              className="squircle-btn"
-              aria-label="Settlement notifications"
-              style={{ position: 'relative' }}
-            >
-              <Bell size={18} />
-              {(globalMetrics?.allPendingTransfers?.length || 0) > 0 && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: 6,
-                    right: 7,
-                    minWidth: 16,
-                    height: 16,
-                    padding: '0 4px',
-                    borderRadius: 9999,
-                    background: 'var(--accent-terracotta)',
-                    color: '#FFFFFF',
-                    fontSize: '0.62rem',
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  {globalMetrics.allPendingTransfers.length}
-                </span>
-              )}
-            </Link>
+            <NotificationCenter />
             <Link
               to="/profile"
               aria-label="Open profile"
@@ -406,7 +386,7 @@ export function AppShell({
                 width: 42,
                 height: 42,
                 borderRadius: 14,
-                background: user.avatarColor,
+                background: user?.avatarColor || '#FCEAD7',
                 color: '#132033',
                 border: '2px solid var(--border-crisp)',
                 display: 'inline-flex',
@@ -417,7 +397,7 @@ export function AppShell({
                 boxShadow: 'var(--shadow-soft)',
               }}
             >
-              {user.initials}
+              {user?.initials || 'TS'}
             </Link>
           </div>
         </header>
@@ -492,6 +472,7 @@ export function AppShell({
           {toast && (
             <motion.div
               role="status"
+              className="ts-toast"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 12 }}
@@ -500,7 +481,7 @@ export function AppShell({
                 bottom: 24,
                 right: 24,
                 zIndex: 90,
-                background: 'var(--btn-ink)',
+                background: toast.tone === 'error' ? 'var(--accent-danger)' : 'var(--btn-ink)',
                 color: '#FFFFFF',
                 border: '1px solid var(--border-medium)',
                 padding: '12px 18px',

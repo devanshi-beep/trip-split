@@ -16,11 +16,16 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please provide a valid email address'],
     },
     passwordHash: {
       type: String,
       required: [true, 'Password hash is required'],
       select: false,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
     upiId: {
       type: String,
@@ -47,6 +52,7 @@ const userSchema = new mongoose.Schema(
     avatarColor: {
       type: String,
       default: '#FCEAD7',
+      match: [/^#[0-9a-fA-F]{6}$/, 'avatarColor must be a 6-digit hex color'],
     },
     defaultSplitMode: {
       type: String,
@@ -61,6 +67,14 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    notifyOnReminder: {
+      type: Boolean,
+      default: true,
+    },
+    notifyOnBudget: {
+      type: Boolean,
+      default: true,
+    },
     allowInviteLinks: {
       type: Boolean,
       default: true,
@@ -69,6 +83,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       select: false,
       default: null,
+      index: true,
     },
     passwordResetExpiresAt: {
       type: Date,
@@ -83,6 +98,7 @@ const userSchema = new mongoose.Schema(
         delete ret.passwordHash;
         delete ret.passwordResetTokenHash;
         delete ret.passwordResetExpiresAt;
+        delete ret.tokenVersion;
         delete ret.__v;
         return ret;
       },

@@ -45,6 +45,7 @@ export function DashboardPage() {
     globalMetrics,
     viewState,
     setViewState,
+    isPreviewMode,
     openAddExpense,
     simulateRefresh,
   } = useTrips();
@@ -124,7 +125,7 @@ export function DashboardPage() {
     <AppShell
       title={
         <h1 className="editorial-heading" style={{ fontSize: 'clamp(1.65rem, 2.7vw, 2.25rem)' }}>
-          Let&apos;s travel <strong>{user.firstName}</strong>
+          Let&apos;s travel <strong>{user?.firstName || 'Traveler'}</strong>
         </h1>
       }
       subtitle="Here is your live travel expense & UPI settlement snapshot."
@@ -156,8 +157,8 @@ export function DashboardPage() {
         <EmptyState
           title="Your travel journal is empty"
           description="Create your first group trip or log a shared expense to see balances and settlements."
-          actionLabel="Restore Demo Trips"
-          onAction={() => setViewState('ready')}
+          actionLabel={isPreviewMode ? 'Restore Demo Trips' : 'Create Your First Trip'}
+          onAction={() => (isPreviewMode ? setViewState('ready') : openAddExpense())}
         />
       )}
 
@@ -569,7 +570,7 @@ export function DashboardPage() {
           <section
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
               gap: 22,
               alignItems: 'start',
             }}
@@ -592,17 +593,32 @@ export function DashboardPage() {
                 </Link>
               </div>
               <div style={{ display: 'grid', gap: 12 }}>
-                {recentExpenses.map((exp) => {
-                  const trip = tripMap.get(exp.tripId);
-                  return (
-                    <ExpenseTimelineRow
-                      key={exp.id}
-                      expense={exp}
-                      members={trip?.members || []}
-                      tripTitle={trip?.title}
-                    />
-                  );
-                })}
+                {recentExpenses.length === 0 ? (
+                  <div
+                    style={{
+                      background: 'var(--surface-white)',
+                      borderRadius: 'var(--radius-md)',
+                      padding: 20,
+                      textAlign: 'center',
+                      fontSize: '0.88rem',
+                      color: 'var(--ink-secondary)',
+                    }}
+                  >
+                    No expenses recorded yet. Click <strong>Log Expense</strong> to get started.
+                  </div>
+                ) : (
+                  recentExpenses.map((exp) => {
+                    const trip = tripMap.get(exp.tripId);
+                    return (
+                      <ExpenseTimelineRow
+                        key={exp.id}
+                        expense={exp}
+                        members={trip?.members || []}
+                        tripTitle={trip?.title}
+                      />
+                    );
+                  })
+                )}
               </div>
             </div>
 
@@ -670,7 +686,7 @@ export function DashboardPage() {
           <section
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
               gap: 22,
               alignItems: 'start',
             }}

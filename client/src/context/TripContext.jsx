@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   CURRENT_USER,
   INITIAL_COMPLETED_SETTLEMENTS,
@@ -9,6 +17,7 @@ import {
   authApi,
   expenseApi,
   extractApiErrorMessage,
+  notificationApi,
   settlementApi,
   tripApi,
   userApi,
@@ -50,15 +59,31 @@ export function TripProvider({ children, initialState = {} }) {
     initialState.completedSettlements ||
       (skipSessionCheck ? INITIAL_COMPLETED_SETTLEMENTS : [])
   );
+  const [settlementHistory, setSettlementHistory] = useState(
+    initialState.settlementHistory ||
+      initialState.completedSettlements ||
+      (skipSessionCheck ? INITIAL_COMPLETED_SETTLEMENTS : [])
+  );
+  const [reminderStatus, setReminderStatus] = useState(initialState.reminderStatus || {});
+  const [notifications, setNotifications] = useState(initialState.notifications || []);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(
+    initialState.unreadNotificationCount ?? 0
+  );
 
   const [viewState, setViewState] = useState(initialState.viewState || 'ready');
   const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState(null);
   const [defaultExpenseTripId, setDefaultExpenseTripId] = useState(
-    (initialState.trips || INITIAL_TRIPS)[0]?.id || ''
+    initialState.trips?.[0]?.id || (skipSessionCheck ? INITIAL_TRIPS[0]?.id || '' : '')
   );
   const [toast, setToast] = useState(null);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const tripsRef = useRef(trips);
+  const hadDisconnectedRef = useRef(false);
+
+  useEffect(() => {
+    tripsRef.current = trips;
+  }, [trips]);
 
   const showToast = useCallback((message, tone = 'success') => {
     setToast({ id: Date.now(), message, tone });
@@ -71,10 +96,13 @@ export function TripProvider({ children, initialState = {} }) {
   const loadTripsAndExpenses = useCallback(async () => {
     setViewState('loading');
     try {
-      const [rawTrips, rawExpenses, settlementData] = await Promise.all([
+      const [rawTrips, rawExpenses, settlementData, notificationData] = await Promise.all([
         tripApi.list(),
-        expenseApi.list().catch(() => []),
-        settlementApi.list().catch(() => ({ completed: [] })),
+        expenseApi.list(),
+        settlementApi.list(),
+        typeof notificationApi?.list === 'function'
+          ? notificationApi.list().catch(() => null)
+          : Promise.resolve(null),
       ]);
       const normalizedTrips = rawTrips.map(normalizeTrip);
       const normalizedExpenses = Array.isArray(rawExpenses)
@@ -83,10 +111,21 @@ export function TripProvider({ children, initialState = {} }) {
       const normalizedCompleted = Array.isArray(settlementData?.completed)
         ? settlementData.completed.map(normalizeCompletedSettlement)
         : [];
+      const normalizedHistory = Array.isArray(settlementData?.history)
+        ? settlementData.history.map(normalizeCompletedSettlement)
+        : normalizedCompleted;
 
       setTrips(normalizedTrips);
       setExpenses(normalizedExpenses);
       setCompletedSettlements(normalizedCompleted);
+      setSettlementHistory(normalizedHistory);
+      setReminderStatus(settlementData?.reminderStatus || {});
+      if (notificationData) {
+        setNotifications(
+          Array.isArray(notificationData.notifications) ? notificationData.notifications : []
+        );
+        setUnreadNotificationCount(Number(notificationData.unreadCount || 0));
+      }
       if (normalizedTrips[0]?.id) {
         setDefaultExpenseTripId(normalizedTrips[0].id);
       }
@@ -132,6 +171,7 @@ export function TripProvider({ children, initialState = {} }) {
   useEffect(() => {
     if (skipSessionCheck || !isAuthenticated || !user?.id) {
       setRealtimeConnected(false);
+      hadDisconnectedRef.current = false;
       disconnectSocket();
       return;
     }
@@ -139,13 +179,33 @@ export function TripProvider({ children, initialState = {} }) {
     const socket = connectSocket();
     setRealtimeConnected(Boolean(socket?.connected));
 
-    const handleConnect = () => setRealtimeConnected(true);
-    const handleDisconnect = () => setRealtimeConnected(false);
+    const joinAllActiveRooms = () => {
+      for (const t of tripsRef.current || []) {
+        if (t?.id) socket.emit('trip:join', t.id);
+      }
+    };
 
-    // Ensure rooms joined for any newly created trips
-    for (const t of trips) {
-      socket.emit('trip:join', t.id);
+    if (socket?.connected) {
+      joinAllActiveRooms();
     }
+
+    const handleConnect = () => {
+      setRealtimeConnected(true);
+      joinAllActiveRooms();
+      if (hadDisconnectedRef.current) {
+        hadDisconnectedRef.current = false;
+        loadTripsAndExpenses();
+      }
+    };
+
+    const handleDisconnect = () => {
+      hadDisconnectedRef.current = true;
+      setRealtimeConnected(false);
+    };
+
+    const handleConnectError = () => {
+      setRealtimeConnected(false);
+    };
 
     const handleExpenseCreated = (payload) => {
       if (!payload?.expense) return;
@@ -183,6 +243,12 @@ export function TripProvider({ children, initialState = {} }) {
       setCompletedSettlements((prev) =>
         prev.some((s) => s.id === normalized.id) ? prev : [normalized, ...prev]
       );
+      setSettlementHistory((prev) => {
+        const exists = prev.some((s) => s.id === normalized.id);
+        return exists
+          ? prev.map((s) => (s.id === normalized.id ? normalized : s))
+          : [normalized, ...prev];
+      });
       if (payload.settlementVersion !== undefined) {
         setTrips((prev) =>
           prev.map((t) =>
@@ -201,22 +267,87 @@ export function TripProvider({ children, initialState = {} }) {
       }
     };
 
+    const handleSettlementUpdated = (payload) => {
+      if (!payload?.settlement) return;
+      const normalized = normalizeCompletedSettlement(payload.settlement);
+      setSettlementHistory((prev) => {
+        const exists = prev.some((s) => s.id === normalized.id);
+        return exists
+          ? prev.map((s) => (s.id === normalized.id ? normalized : s))
+          : [normalized, ...prev];
+      });
+    };
+
+    const handleNewNotification = (payload) => {
+      if (!payload?._id) return;
+      setNotifications((prev) =>
+        prev.some((n) => String(n._id) === String(payload._id)) ? prev : [payload, ...prev]
+      );
+      if (!payload.read) {
+        setUnreadNotificationCount((prev) => prev + 1);
+      }
+      if (payload.title) {
+        showToast(payload.title, payload.category === 'budget_warning' ? 'error' : 'info');
+      }
+    };
+
+    const handleTripDeleted = (payload) => {
+      if (!payload?.tripId) return;
+      const tid = String(payload.tripId);
+      setTrips((prev) => prev.filter((t) => t.id !== tid));
+      setExpenses((prev) => prev.filter((e) => e.tripId !== tid));
+      setCompletedSettlements((prev) => prev.filter((s) => s.tripId !== tid));
+      showToast('A shared trip was deleted by its owner', 'info');
+    };
+
+    const handleMemberUpdated = () => {
+      loadTripsAndExpenses();
+    };
+
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
+    socket.on('connect_error', handleConnectError);
     socket.on('expense:created', handleExpenseCreated);
     socket.on('expense:updated', handleExpenseUpdated);
     socket.on('expense:deleted', handleExpenseDeleted);
     socket.on('settlement:confirmed', handleSettlementConfirmed);
+    socket.on('settlement:updated', handleSettlementUpdated);
+    socket.on('notification:new', handleNewNotification);
+    socket.on('trip:deleted', handleTripDeleted);
+    socket.on('trip:member_updated', handleMemberUpdated);
 
     return () => {
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
+      socket.off('connect_error', handleConnectError);
       socket.off('expense:created', handleExpenseCreated);
       socket.off('expense:updated', handleExpenseUpdated);
       socket.off('expense:deleted', handleExpenseDeleted);
       socket.off('settlement:confirmed', handleSettlementConfirmed);
+      socket.off('settlement:updated', handleSettlementUpdated);
+      socket.off('notification:new', handleNewNotification);
+      socket.off('trip:deleted', handleTripDeleted);
+      socket.off('trip:member_updated', handleMemberUpdated);
     };
-  }, [skipSessionCheck, isAuthenticated, user?.id, user?.notifyOnExpense, user?.notifyOnSettlement, trips, showToast]);
+  }, [
+    skipSessionCheck,
+    isAuthenticated,
+    user?.id,
+    user?.notifyOnExpense,
+    user?.notifyOnSettlement,
+    loadTripsAndExpenses,
+    showToast,
+  ]);
+
+  const tripIdsKey = useMemo(() => trips.map((t) => t.id).join(','), [trips]);
+
+  useEffect(() => {
+    if (skipSessionCheck || !isAuthenticated || !tripIdsKey) return;
+    const socket = connectSocket();
+    for (const id of tripIdsKey.split(',')) {
+      if (id) socket.emit('trip:join', id);
+    }
+  }, [skipSessionCheck, isAuthenticated, tripIdsKey]);
 
   const openAddExpense = (tripId) => {
     setEditingExpense(null);
@@ -588,6 +719,9 @@ export function TripProvider({ children, initialState = {} }) {
     setCompletedSettlements((prev) =>
       prev.some((s) => s.id === normalized.id) ? prev : [normalized, ...prev]
     );
+    setSettlementHistory((prev) =>
+      prev.some((s) => s.id === normalized.id) ? prev : [normalized, ...prev]
+    );
     if (data.settlementVersion !== undefined) {
       setTrips((prev) =>
         prev.map((t) =>
@@ -600,6 +734,237 @@ export function TripProvider({ children, initialState = {} }) {
     showToast(`Confirmed settlement to ${transfer.toMember.name}`);
     return normalized;
   };
+
+  const upsertHistoryRecord = useCallback((rawSettlement, tripTitle = '') => {
+    const normalized = normalizeCompletedSettlement({
+      ...rawSettlement,
+      tripTitle: rawSettlement.tripTitle || tripTitle || '',
+    });
+    setSettlementHistory((prev) => {
+      const exists = prev.some((s) => s.id === normalized.id);
+      return exists
+        ? prev.map((s) => (s.id === normalized.id ? normalized : s))
+        : [normalized, ...prev];
+    });
+    if (normalized.status === 'completed') {
+      setCompletedSettlements((prev) =>
+        prev.some((s) => s.id === normalized.id) ? prev : [normalized, ...prev]
+      );
+    }
+    return normalized;
+  }, []);
+
+  const initiateSettlementWorkflow = useCallback(
+    async (transfer, note = '') => {
+      const trip = trips.find((t) => t.id === transfer.tripId);
+      if (skipSessionCheck) {
+        const mockRec = upsertHistoryRecord(
+          {
+            id: `pending-${Date.now()}`,
+            tripId: transfer.tripId,
+            fromUserId: { _id: transfer.fromMember.id, name: transfer.fromMember.name },
+            toUserId: {
+              _id: transfer.toMember.id,
+              name: transfer.toMember.name,
+              upiId: transfer.upiId,
+            },
+            amountPaise: transfer.amountPaise,
+            status: 'pending',
+            paymentMethod: 'upi',
+            upiId: transfer.upiId,
+            note,
+            createdAt: new Date().toISOString(),
+            auditTrail: [
+              {
+                action: 'initiated',
+                actorName: user?.name || 'Member',
+                note: note || 'UPI handoff started',
+                timestamp: new Date().toISOString(),
+              },
+            ],
+          },
+          trip?.title || transfer.tripTitle
+        );
+        showToast('Recorded pending UPI handoff (awaiting reference)');
+        return mockRec;
+      }
+
+      const data = await settlementApi.initiate({
+        tripId: transfer.tripId,
+        fromUserId: transfer.fromMember.id,
+        toUserId: transfer.toMember.id,
+        amountPaise: transfer.amountPaise,
+        note,
+        expectedSettlementVersion: trip?.settlementVersion,
+      });
+      const rec = upsertHistoryRecord(data.settlement, trip?.title || transfer.tripTitle);
+      showToast('Started pending UPI settlement. Submit UTR reference after transferring.');
+      return rec;
+    },
+    [trips, skipSessionCheck, upsertHistoryRecord, user?.name, showToast]
+  );
+
+  const submitSettlementProofWorkflow = useCallback(
+    async (settlementId, { upiRef, note = '' }) => {
+      if (skipSessionCheck) {
+        setSettlementHistory((prev) =>
+          prev.map((s) =>
+            s.id === settlementId
+              ? {
+                  ...s,
+                  status: 'awaiting_verification',
+                  upiRef,
+                  note: note || s.note,
+                  disputeReason: '',
+                  updatedAt: new Date().toISOString(),
+                }
+              : s
+          )
+        );
+        showToast('Submitted UPI reference for recipient verification');
+        return;
+      }
+      const data = await settlementApi.submitProof(settlementId, { upiRef, note });
+      const rec = upsertHistoryRecord(data.settlement);
+      showToast('Payment reference submitted for recipient confirmation!');
+      return rec;
+    },
+    [skipSessionCheck, upsertHistoryRecord, showToast]
+  );
+
+  const verifySettlementWorkflow = useCallback(
+    async (settlementId, { decision, disputeReason = '', note = '' }) => {
+      if (skipSessionCheck) {
+        setSettlementHistory((prev) =>
+          prev.map((s) =>
+            s.id === settlementId
+              ? {
+                  ...s,
+                  status: decision === 'approve' ? 'completed' : 'disputed',
+                  disputeReason: decision === 'dispute' ? disputeReason : '',
+                }
+              : s
+          )
+        );
+        showToast(decision === 'approve' ? 'Receipt verified!' : 'Settlement marked disputed', 'info');
+        return;
+      }
+      const target = settlementHistory.find((s) => s.id === settlementId);
+      const trip = target ? trips.find((t) => t.id === target.tripId) : null;
+      const data = await settlementApi.verify(settlementId, {
+        decision,
+        disputeReason,
+        note,
+        expectedSettlementVersion: trip?.settlementVersion,
+      });
+      const rec = upsertHistoryRecord(data.settlement, trip?.title);
+      if (data.settlementVersion !== undefined && target) {
+        setTrips((prev) =>
+          prev.map((t) =>
+            t.id === target.tripId ? { ...t, settlementVersion: data.settlementVersion } : t
+          )
+        );
+      }
+      showToast(
+        decision === 'approve'
+          ? 'Payment verified and balances updated!'
+          : 'Settlement marked as disputed — balances remain unchanged.',
+        decision === 'approve' ? 'success' : 'info'
+      );
+      return rec;
+    },
+    [skipSessionCheck, settlementHistory, trips, upsertHistoryRecord, showToast]
+  );
+
+  const cancelSettlementWorkflow = useCallback(
+    async (settlementId, note = '') => {
+      if (skipSessionCheck) {
+        setSettlementHistory((prev) =>
+          prev.map((s) => (s.id === settlementId ? { ...s, status: 'cancelled' } : s))
+        );
+        showToast('Cancelled pending settlement', 'info');
+        return;
+      }
+      const data = await settlementApi.cancel(settlementId, { note });
+      const rec = upsertHistoryRecord(data.settlement);
+      showToast('Pending settlement request cancelled', 'info');
+      return rec;
+    },
+    [skipSessionCheck, upsertHistoryRecord, showToast]
+  );
+
+  const sendPaymentReminder = useCallback(
+    async (transfer, message = '') => {
+      const key = `${transfer.tripId}:${transfer.fromMember.id}:${transfer.toMember.id}`;
+      if (skipSessionCheck) {
+        const nowIso = new Date().toISOString();
+        setReminderStatus((prev) => ({
+          ...prev,
+          [key]: {
+            lastRemindedAt: nowIso,
+            cooldownEndsAt: new Date(Date.now() + 6 * 3600 * 1000).toISOString(),
+          },
+        }));
+        showToast(`Polite in-app reminder sent to ${transfer.fromMember.name}`);
+        return { reminded: true, lastRemindedAt: nowIso };
+      }
+
+      const data = await settlementApi.remind({
+        tripId: transfer.tripId,
+        fromUserId: transfer.fromMember.id,
+        toUserId: transfer.toMember.id,
+        amountPaise: transfer.amountPaise,
+        message,
+      });
+      setReminderStatus((prev) => ({
+        ...prev,
+        [key]: {
+          lastRemindedAt: data.lastRemindedAt,
+          cooldownEndsAt: data.cooldownEndsAt,
+        },
+      }));
+      showToast(`In-app reminder sent to ${transfer.fromMember.name}`);
+      return data;
+    },
+    [skipSessionCheck, showToast]
+  );
+
+  const refreshNotifications = useCallback(async (params = {}) => {
+    if (skipSessionCheck) return;
+    const data = await notificationApi.list(params);
+    setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+    setUnreadNotificationCount(Number(data.unreadCount || 0));
+    return data;
+  }, [skipSessionCheck]);
+
+  const markNotificationRead = useCallback(
+    async (notificationId) => {
+      if (skipSessionCheck) {
+        setNotifications((prev) =>
+          prev.map((n) => (String(n._id) === String(notificationId) ? { ...n, read: true } : n))
+        );
+        setUnreadNotificationCount((c) => Math.max(0, c - 1));
+        return;
+      }
+      const data = await notificationApi.markRead(notificationId);
+      setNotifications((prev) =>
+        prev.map((n) => (String(n._id) === String(notificationId) ? data.notification : n))
+      );
+      setUnreadNotificationCount(Number(data.unreadCount ?? 0));
+    },
+    [skipSessionCheck]
+  );
+
+  const markAllNotificationsRead = useCallback(async () => {
+    if (skipSessionCheck) {
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setUnreadNotificationCount(0);
+      return;
+    }
+    await notificationApi.markAllRead();
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setUnreadNotificationCount(0);
+  }, [skipSessionCheck]);
 
   const verifyUpi = async (upiId) => {
     if (skipSessionCheck) {
@@ -669,7 +1034,7 @@ export function TripProvider({ children, initialState = {} }) {
     showToast('Signed out of Trip Split', 'info');
   };
 
-  const updateProfile = async (updates) => {
+  const updateProfile = useCallback(async (updates) => {
     if (skipSessionCheck) {
       setUser((prev) => normalizeUser({ ...prev, ...updates }));
       showToast('Profile & UPI preferences saved');
@@ -680,7 +1045,37 @@ export function TripProvider({ children, initialState = {} }) {
     setUser(normalized);
     showToast('Profile & UPI preferences saved');
     return normalized;
-  };
+  }, [skipSessionCheck, showToast]);
+
+  const changePassword = useCallback(async ({ currentPassword, newPassword }) => {
+    if (skipSessionCheck) {
+      showToast('Password updated');
+      return { changed: true };
+    }
+    const data = await userApi.changePassword({ currentPassword, newPassword });
+    showToast('Password updated and other active sessions signed out');
+    return data;
+  }, [skipSessionCheck, showToast]);
+
+  const exportAccountData = useCallback(async () => {
+    if (skipSessionCheck) {
+      return { exportedAt: new Date().toISOString(), user, trips, expenses, completedSettlements };
+    }
+    return userApi.exportData();
+  }, [skipSessionCheck, user, trips, expenses, completedSettlements]);
+
+  const deleteAccount = useCallback(async (password) => {
+    if (!skipSessionCheck) {
+      await userApi.deleteAccount({ password });
+      disconnectSocket();
+    }
+    setUser(null);
+    setIsAuthenticated(false);
+    setTrips([]);
+    setExpenses([]);
+    setCompletedSettlements([]);
+    showToast('Your account has been permanently deleted', 'info');
+  }, [skipSessionCheck, showToast]);
 
   const computedByTrip = useMemo(() => {
     const map = {};
@@ -802,46 +1197,117 @@ export function TripProvider({ children, initialState = {} }) {
     loadTripsAndExpenses();
   };
 
-  const value = {
-    user: user || CURRENT_USER,
-    isAuthenticated,
-    authLoading,
-    trips,
-    expenses,
-    completedSettlements,
-    computedByTrip,
-    globalMetrics,
-    viewState,
-    setViewState,
-    simulateRefresh,
-    loadTrips: loadTripsAndExpenses,
-    isAddExpenseOpen,
-    editingExpense,
-    defaultExpenseTripId,
-    openAddExpense,
-    openEditExpense,
-    closeAddExpense,
-    canModifyExpense,
-    addExpense,
-    updateExpense,
-    deleteExpense,
-    addTrip,
-    updateTrip,
-    deleteTrip,
-    addTripMember,
-    removeTripMember,
-    rotateTripInvite,
-    markSettlementCompleted,
-    verifyUpi,
-    loginUser,
-    signupUser,
-    logoutUser,
-    updateProfile,
-    toast,
-    showToast,
-    realtimeConnected,
-    isPreviewMode: skipSessionCheck,
-  };
+  const value = useMemo(
+    () => ({
+      user: skipSessionCheck ? user || CURRENT_USER : user,
+      isAuthenticated,
+      authLoading,
+      trips,
+      expenses,
+      completedSettlements,
+      settlementHistory,
+      reminderStatus,
+      notifications,
+      unreadNotificationCount,
+      computedByTrip,
+      globalMetrics,
+      viewState,
+      setViewState,
+      simulateRefresh,
+      loadTrips: loadTripsAndExpenses,
+      isAddExpenseOpen,
+      editingExpense,
+      defaultExpenseTripId,
+      openAddExpense,
+      openEditExpense,
+      closeAddExpense,
+      canModifyExpense,
+      addExpense,
+      updateExpense,
+      deleteExpense,
+      addTrip,
+      updateTrip,
+      deleteTrip,
+      addTripMember,
+      removeTripMember,
+      rotateTripInvite,
+      markSettlementCompleted,
+      initiateSettlementWorkflow,
+      submitSettlementProofWorkflow,
+      verifySettlementWorkflow,
+      cancelSettlementWorkflow,
+      sendPaymentReminder,
+      refreshNotifications,
+      markNotificationRead,
+      markAllNotificationsRead,
+      verifyUpi,
+      loginUser,
+      signupUser,
+      logoutUser,
+      updateProfile,
+      changePassword,
+      exportAccountData,
+      deleteAccount,
+      toast,
+      showToast,
+      realtimeConnected,
+      isPreviewMode: skipSessionCheck,
+    }),
+    [
+      skipSessionCheck,
+      user,
+      isAuthenticated,
+      authLoading,
+      trips,
+      expenses,
+      completedSettlements,
+      settlementHistory,
+      reminderStatus,
+      notifications,
+      unreadNotificationCount,
+      computedByTrip,
+      globalMetrics,
+      viewState,
+      simulateRefresh,
+      loadTripsAndExpenses,
+      isAddExpenseOpen,
+      editingExpense,
+      defaultExpenseTripId,
+      openAddExpense,
+      openEditExpense,
+      closeAddExpense,
+      canModifyExpense,
+      addExpense,
+      updateExpense,
+      deleteExpense,
+      addTrip,
+      updateTrip,
+      deleteTrip,
+      addTripMember,
+      removeTripMember,
+      rotateTripInvite,
+      markSettlementCompleted,
+      initiateSettlementWorkflow,
+      submitSettlementProofWorkflow,
+      verifySettlementWorkflow,
+      cancelSettlementWorkflow,
+      sendPaymentReminder,
+      refreshNotifications,
+      markNotificationRead,
+      markAllNotificationsRead,
+      verifyUpi,
+      loginUser,
+      signupUser,
+      logoutUser,
+      updateProfile,
+      changePassword,
+      exportAccountData,
+      deleteAccount,
+      toast,
+      showToast,
+      realtimeConnected,
+    ]
+  );
 
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
 }

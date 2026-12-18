@@ -18,6 +18,7 @@ export function signAuthToken(user) {
     {
       sub: String(user._id),
       email: user.email,
+      tokenVersion: user.tokenVersion ?? 0,
     },
     env.JWT_SECRET,
     { expiresIn: env.JWT_EXPIRES_IN }

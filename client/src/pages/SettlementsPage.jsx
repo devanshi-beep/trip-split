@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
+  BellRing,
   CheckCircle2,
+  Clock,
   Copy,
   ExternalLink,
   Info,
@@ -9,6 +11,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { RouteConnector } from '../components/illustrations/TravelIllustrations';
+import { SettlementHistoryPanel } from '../components/settlements/SettlementHistoryPanel';
 import { AnimatedCounter } from '../components/ui/AnimatedCounter';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
 import { useTrips } from '../context/TripContext';
@@ -18,13 +21,18 @@ import { buildSettlementCopyText } from '../utils/settlements';
 
 export function SettlementsPage() {
   const {
+    user,
     trips,
     globalMetrics,
     completedSettlements,
+    settlementHistory,
+    reminderStatus,
     viewState,
     setViewState,
     simulateRefresh,
     markSettlementCompleted,
+    initiateSettlementWorkflow,
+    sendPaymentReminder,
     showToast,
   } = useTrips();
 
@@ -34,6 +42,8 @@ export function SettlementsPage() {
   const [upiRefInput, setUpiRefInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
   const [submittingId, setSubmittingId] = useState(null);
+  const [startingId, setStartingId] = useState(null);
+  const [remindingId, setRemindingId] = useState(null);
 
   const tripMap = useMemo(() => new Map(trips.map((t) => [t.id, t])), [trips]);
 
@@ -52,6 +62,24 @@ export function SettlementsPage() {
         : completedSettlements.filter((s) => s.tripId === selectedTripId),
     [completedSettlements, selectedTripId]
   );
+
+  const filteredHistory = useMemo(() => {
+    const src = settlementHistory && settlementHistory.length > 0 ? settlementHistory : completedSettlements;
+    return selectedTripId === 'all' ? src : src.filter((s) => s.tripId === selectedTripId);
+  }, [settlementHistory, completedSettlements, selectedTripId]);
+
+  const scopedMembers = useMemo(() => {
+    if (selectedTripId !== 'all') {
+      return tripMap.get(selectedTripId)?.members || [];
+    }
+    const map = new Map();
+    for (const trip of trips) {
+      for (const m of trip.members || []) {
+        if (!map.has(m.id)) map.set(m.id, m);
+      }
+    }
+    return Array.from(map.values());
+  }, [selectedTripId, tripMap, trips]);
 
   const copyText = (text, toastMsg) => {
     navigator.clipboard?.writeText(text);
@@ -75,6 +103,34 @@ export function SettlementsPage() {
       );
     } finally {
       setSubmittingId(null);
+    }
+  };
+
+  const handleStartWorkflow = async (transfer) => {
+    setStartingId(transfer.id);
+    try {
+      await initiateSettlementWorkflow(transfer);
+    } catch (err) {
+      showToast(
+        extractApiErrorMessage(err, 'Could not initiate settlement request.'),
+        'error'
+      );
+    } finally {
+      setStartingId(null);
+    }
+  };
+
+  const handleSendReminder = async (transfer) => {
+    setRemindingId(transfer.id);
+    try {
+      await sendPaymentReminder(transfer);
+    } catch (err) {
+      showToast(
+        extractApiErrorMessage(err, 'Could not send payment reminder.'),
+        'error'
+      );
+    } finally {
+      setRemindingId(null);
     }
   };
 
@@ -156,16 +212,32 @@ export function SettlementsPage() {
               <button
                 type="button"
                 className={`pill-chip ${tab === 'pending' ? 'active' : ''}`}
-                onClick={() => setTab('pending')}
+                onClick={() => {
+                  setTab('pending');
+                  setConfirmingId(null);
+                }}
               >
                 Pending ({filteredPending.length})
               </button>
               <button
                 type="button"
                 className={`pill-chip ${tab === 'completed' ? 'active' : ''}`}
-                onClick={() => setTab('completed')}
+                onClick={() => {
+                  setTab('completed');
+                  setConfirmingId(null);
+                }}
               >
                 Completed ({filteredCompleted.length})
+              </button>
+              <button
+                type="button"
+                className={`pill-chip ${tab === 'history' ? 'active' : ''}`}
+                onClick={() => {
+                  setTab('history');
+                  setConfirmingId(null);
+                }}
+              >
+                History ({filteredHistory.length})
               </button>
             </div>
           </div>
@@ -221,9 +293,10 @@ export function SettlementsPage() {
                 />
               ) : (
                 <div
+                  className="ts-3d-stage"
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))',
                     gap: 16,
                   }}
                 >
@@ -236,15 +309,24 @@ export function SettlementsPage() {
                       amountRupees,
                       tripTitle: t.tripTitle,
                     });
+                    const tripObj = tripMap.get(t.tripId);
+                    const isTripOwner = tripObj?.currentUserRole === 'organizer';
+                    const canRemind =
+                      (String(user?.id) === String(t.toMember.id) || isTripOwner) &&
+                      String(user?.id) !== String(t.fromMember.id);
+                    const canInitiate =
+                      String(user?.id) === String(t.fromMember.id) || isTripOwner;
+                    const remindKey = `${t.tripId}:${t.fromMember.id}:${t.toMember.id}`;
+                    const remInfo = reminderStatus?.[remindKey];
 
                     return (
                       <div
                         key={t.id}
+                        className="ts-3d-card"
                         style={{
                           background: 'var(--surface-white)',
                           borderRadius: 'var(--radius-xl)',
                           padding: 20,
-                          boxShadow: 'var(--shadow-card)',
                           border: '1px solid var(--border-subtle)',
                           display: 'grid',
                           gap: 14,
@@ -404,6 +486,7 @@ export function SettlementsPage() {
                           </a>
                           <button
                             type="button"
+                            aria-expanded={isConfirming}
                             onClick={() => {
                               setConfirmingId(isConfirming ? null : t.id);
                               setUpiRefInput('');
@@ -413,7 +496,7 @@ export function SettlementsPage() {
                               flex: 1,
                               border: 'none',
                               borderRadius: 9999,
-                              background: 'var(--btn-ink)',
+                              background: isConfirming ? 'var(--ink-secondary)' : 'var(--btn-ink)',
                               color: '#FFFFFF',
                               padding: '10px 12px',
                               fontSize: '0.82rem',
@@ -425,9 +508,69 @@ export function SettlementsPage() {
                             }}
                           >
                             <CheckCircle2 size={14} />
-                            Mark Paid
+                            {isConfirming ? 'Close' : 'Mark Paid'}
                           </button>
                         </div>
+
+                        {(canInitiate || canRemind) && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                              {canInitiate && (
+                                <button
+                                  type="button"
+                                  disabled={startingId === t.id}
+                                  onClick={() => handleStartWorkflow(t)}
+                                  style={{
+                                    border: '1px solid rgba(125, 211, 252, 0.3)',
+                                    background: 'rgba(125, 211, 252, 0.1)',
+                                    color: '#7DD3FC',
+                                    borderRadius: 9999,
+                                    padding: '6px 12px',
+                                    fontSize: '0.74rem',
+                                    fontWeight: 700,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                  }}
+                                >
+                                  <Clock size={12} />
+                                  {startingId === t.id ? 'Starting...' : 'Start Pending Handoff'}
+                                </button>
+                              )}
+                              {canRemind && (
+                                <button
+                                  type="button"
+                                  disabled={remindingId === t.id}
+                                  onClick={() => handleSendReminder(t)}
+                                  style={{
+                                    border: '1px solid rgba(244, 193, 109, 0.35)',
+                                    background: 'rgba(244, 193, 109, 0.12)',
+                                    color: '#F4C16D',
+                                    borderRadius: 9999,
+                                    padding: '6px 12px',
+                                    fontSize: '0.74rem',
+                                    fontWeight: 700,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                  }}
+                                >
+                                  <BellRing size={12} />
+                                  {remindingId === t.id ? 'Sending...' : 'Send Reminder'}
+                                </button>
+                              )}
+                            </div>
+                            {remInfo?.lastRemindedAt && (
+                              <span style={{ fontSize: '0.7rem', color: 'var(--ink-muted)' }}>
+                                Reminded{' '}
+                                {new Date(remInfo.lastRemindedAt).toLocaleTimeString('en-IN', {
+                                  hour: 'numeric',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            )}
+                          </div>
+                        )}
 
                         {/* Manual Settlement Confirmation Audit Drawer */}
                         {isConfirming && (
@@ -511,7 +654,10 @@ export function SettlementsPage() {
                   title="No completed payments yet"
                   description="Mark any pending transfer as paid to build your settlement audit history."
                   actionLabel="View Pending"
-                  onAction={() => setTab('pending')}
+                  onAction={() => {
+                    setTab('pending');
+                    setConfirmingId(null);
+                  }}
                 />
               ) : (
                 filteredCompleted.map((stl) => {
@@ -604,6 +750,18 @@ export function SettlementsPage() {
                 })
               )}
             </div>
+          )}
+          {tab === 'history' && (
+            <SettlementHistoryPanel
+              records={filteredHistory}
+              members={scopedMembers}
+              tripRole={
+                selectedTripId !== 'all'
+                  ? tripMap.get(selectedTripId)?.currentUserRole || 'member'
+                  : 'organizer'
+              }
+              title="All Settlement History & Verification"
+            />
           )}
         </div>
       )}

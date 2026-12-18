@@ -1,19 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Compass, Eye, EyeOff, Plane } from 'lucide-react';
 import { SmartImage } from '../components/ui/SmartImage';
+import { getSafeRedirectPath } from '../components/auth/ProtectedRoute';
 import { EditorialPassportSvg } from '../components/illustrations/TravelSkyDecor';
 import { HERO_MEDIA } from '../data/destinations';
 import { useTrips } from '../context/TripContext';
 import { authApi, extractApiErrorMessage } from '../services/api';
 import { isValidUpiId } from '../utils/settlements';
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export function AuthPage({ mode = 'login' }) {
   const isSignup = mode === 'signup';
   const isForgot = mode === 'forgot';
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const tokenFromUrl = searchParams.get('token') || '';
   const { loginUser, signupUser } = useTrips();
 
   const [name, setName] = useState('');
@@ -21,8 +26,8 @@ export function AuthPage({ mode = 'login' }) {
   const [upiId, setUpiId] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [resetToken, setResetToken] = useState('');
-  const [forgotStep, setForgotStep] = useState('verify');
+  const [resetToken, setResetToken] = useState(tokenFromUrl);
+  const [forgotStep, setForgotStep] = useState(tokenFromUrl ? 'reset' : 'request');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -32,13 +37,18 @@ export function AuthPage({ mode = 'login' }) {
     setError('');
     setNotice(mode === 'login' && location.state?.resetSuccess ? location.state.resetSuccess : '');
     if (mode !== 'forgot') {
-      setForgotStep('verify');
+      setForgotStep('request');
       setResetToken('');
       setConfirmPassword('');
+    } else if (tokenFromUrl) {
+      setResetToken(tokenFromUrl);
+      setForgotStep('reset');
+    } else {
+      setForgotStep('request');
     }
-  }, [mode, location.state]);
+  }, [mode, location.state, tokenFromUrl]);
 
-  const redirectTo = location.state?.from?.pathname || '/dashboard';
+  const redirectTo = getSafeRedirectPath(location.state?.from?.pathname, '/dashboard');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -46,17 +56,9 @@ export function AuthPage({ mode = 'login' }) {
     setNotice('');
 
     if (isForgot) {
-      if (forgotStep === 'verify') {
-        if (!email.trim() || !email.includes('@')) {
+      if (forgotStep === 'request') {
+        if (!EMAIL_REGEX.test(email.trim())) {
           setError('Please enter your registered email address.');
-          return;
-        }
-        if (!name.trim() || name.trim().length < 2) {
-          setError('Please enter your registered full name.');
-          return;
-        }
-        if (!isValidUpiId(upiId)) {
-          setError('Please enter your registered UPI ID (e.g. aarav@okicici).');
           return;
         }
 
@@ -64,22 +66,23 @@ export function AuthPage({ mode = 'login' }) {
         try {
           const data = await authApi.forgotPassword({
             email: email.trim(),
-            name: name.trim(),
-            upiId: upiId.trim(),
           });
-          setResetToken(data.resetToken);
-          setForgotStep('reset');
-          setPassword('');
-          setConfirmPassword('');
-          setNotice('Account verified. Set a new password below (valid for 15 minutes).');
+          setNotice(
+            data?.message ||
+              'If an account exists for that email address, a password reset link has been sent.'
+          );
         } catch (err) {
-          setError(extractApiErrorMessage(err, 'Could not verify your account details.'));
+          setError(extractApiErrorMessage(err, 'Could not process password reset request.'));
         } finally {
           setSubmitting(false);
         }
         return;
       }
 
+      if (!resetToken.trim()) {
+        setError('Reset token is missing or invalid.');
+        return;
+      }
       if (password.length < 6) {
         setError('New password must be at least 6 characters.');
         return;
@@ -92,7 +95,7 @@ export function AuthPage({ mode = 'login' }) {
       setSubmitting(true);
       try {
         await authApi.resetPassword({
-          token: resetToken,
+          token: resetToken.trim(),
           newPassword: password,
         });
         navigate('/login', {
@@ -111,7 +114,7 @@ export function AuthPage({ mode = 'login' }) {
       setError('Please enter your full name.');
       return;
     }
-    if (!email.trim() || !email.includes('@')) {
+    if (!EMAIL_REGEX.test(email.trim())) {
       setError('Please enter a valid email address.');
       return;
     }
@@ -275,7 +278,7 @@ export function AuthPage({ mode = 'login' }) {
           <div style={{ marginBottom: 22 }}>
             <h1 className="editorial-heading" style={{ fontSize: '1.9rem' }}>
               {isForgot
-                ? forgotStep === 'verify'
+                ? forgotStep === 'request'
                   ? 'Reset Password'
                   : 'Create New Password'
                 : isSignup
@@ -321,7 +324,7 @@ export function AuthPage({ mode = 'login' }) {
           </div>
 
           <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 14 }}>
-            {(isSignup || (isForgot && forgotStep === 'verify')) && (
+            {isSignup && (
               <div>
                 <label className="ts-label" htmlFor="auth-name">
                   Full Name
@@ -336,7 +339,7 @@ export function AuthPage({ mode = 'login' }) {
               </div>
             )}
 
-            {(!isForgot || forgotStep === 'verify') && (
+            {(!isForgot || forgotStep === 'request') && (
               <div>
                 <label className="ts-label" htmlFor="auth-email">
                   Email Address
@@ -352,7 +355,7 @@ export function AuthPage({ mode = 'login' }) {
               </div>
             )}
 
-            {(isSignup || (isForgot && forgotStep === 'verify')) && (
+            {isSignup && (
               <div>
                 <label className="ts-label" htmlFor="auth-upi">
                   Your UPI ID (for receiving settlements)
@@ -491,16 +494,30 @@ export function AuthPage({ mode = 'login' }) {
             >
               {submitting
                 ? isForgot
-                  ? 'Updating...'
+                  ? 'Processing...'
                   : 'Authenticating...'
                 : isForgot
-                ? forgotStep === 'verify'
-                  ? 'Verify Account & Continue'
+                ? forgotStep === 'request'
+                  ? 'Send Reset Link'
                   : 'Save New Password'
                 : isSignup
                 ? 'Create Account & Continue'
                 : 'Sign In to Dashboard'}
             </button>
+
+            {isSignup && (
+              <p style={{ margin: '4px 0 0', fontSize: '0.76rem', color: 'var(--ink-muted)', textAlign: 'center', lineHeight: 1.5 }}>
+                By creating an account, you agree to our{' '}
+                <Link to="/terms" style={{ color: 'var(--accent-terracotta)', fontWeight: 600 }}>
+                  Terms of Service
+                </Link>{' '}
+                and{' '}
+                <Link to="/privacy" style={{ color: 'var(--accent-terracotta)', fontWeight: 600 }}>
+                  Privacy Policy
+                </Link>
+                .
+              </p>
+            )}
           </form>
         </div>
       </motion.div>

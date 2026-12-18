@@ -1,10 +1,13 @@
 import { Expense } from '../models/Expense.js';
 import { Trip } from '../models/Trip.js';
 import { TripMember } from '../models/TripMember.js';
+import { validateImageMagicBytes } from '../middleware/upload.js';
 import { emitToTrip } from '../socket/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { SUPPORTED_CURRENCIES } from '../utils/currencies.js';
 import { calculateEqualSplits } from '../utils/money.js';
+import { notifyActiveTripMembers } from '../utils/notifications.js';
 import { extractReceiptWithOcr } from '../utils/receiptParser.js';
 
 async function getActiveMemberMap(tripId) {
@@ -71,6 +74,40 @@ function buildSortSpec(sortBy) {
   }
 }
 
+async function checkAndNotifyBudgetThreshold(tripId) {
+  const trip = await Trip.findById(tripId).select('title budgetPaise').lean();
+  if (!trip || !trip.budgetPaise || trip.budgetPaise <= 0) return;
+
+  const totals = await Expense.aggregate([
+    { $match: { tripId: trip._id } },
+    { $group: { _id: null, totalSpentPaise: { $sum: '$amountPaise' } } },
+  ]);
+  const spent = totals[0]?.totalSpentPaise || 0;
+  const pct = Math.round((spent / trip.budgetPaise) * 100);
+  if (pct < 85) return;
+
+  const band = pct > 100 ? 'exceeded' : 'near';
+  const title =
+    band === 'exceeded'
+      ? `Budget exceeded on ${trip.title}`
+      : `Approaching budget on ${trip.title}`;
+  const message =
+    band === 'exceeded'
+      ? `${trip.title} spending (${formatPaiseLabel(spent)}) is at ${pct}% of the ${formatPaiseLabel(trip.budgetPaise)} group budget.`
+      : `${trip.title} has used ${pct}% (${formatPaiseLabel(spent)}) of its ${formatPaiseLabel(trip.budgetPaise)} budget.`;
+
+  await notifyActiveTripMembers({
+    tripId,
+    actorId: null,
+    category: 'budget_warning',
+    title,
+    message,
+    metadata: { tripId: String(tripId), spentPaise: spent, budgetPaise: trip.budgetPaise, percent: pct },
+    dedupeKey: `budget:${String(tripId)}:${band}`,
+    dedupeWindowMs: 12 * 60 * 60 * 1000,
+  });
+}
+
 function formatPaiseLabel(paise) {
   const whole = Math.floor(Math.abs(paise) / 100);
   const rem = Math.abs(paise) % 100;
@@ -108,6 +145,26 @@ export const createExpense = asyncHandler(async (req, res) => {
     expenseDate,
     notes = '',
   } = req.body;
+
+  if (
+    originalCurrency !== 'INR' &&
+    originalAmountMinor !== undefined &&
+    exchangeRateToInr !== undefined
+  ) {
+    const spec = SUPPORTED_CURRENCIES[originalCurrency];
+    if (spec) {
+      const expectedInrPaise = Math.round(
+        (originalAmountMinor / spec.minorUnits) * exchangeRateToInr * 100
+      );
+      if (Math.abs(expectedInrPaise - amountPaise) > 5) {
+        throw new ApiError(
+          400,
+          'Converted INR amountPaise does not match originalAmountMinor and exchangeRateToInr',
+          { code: 'CURRENCY_CONVERSION_MISMATCH' }
+        );
+      }
+    }
+  }
 
   assertMembersInTrip(memberMap, [paidBy], 'Payer');
 
@@ -156,6 +213,8 @@ export const createExpense = asyncHandler(async (req, res) => {
     ],
   });
 
+  await Trip.updateOne({ _id: tripId }, { $inc: { settlementVersion: 1 } });
+
   const populated = await expense.populate([
     { path: 'paidBy', select: 'name email upiId avatarColor' },
     { path: 'splits.userId', select: 'name email upiId avatarColor' },
@@ -168,6 +227,19 @@ export const createExpense = asyncHandler(async (req, res) => {
     actorName: req.user?.name || 'A member',
   });
 
+  if (req.user) {
+    const tripDoc = await Trip.findById(tripId).select('title').lean();
+    await notifyActiveTripMembers({
+      tripId,
+      actorId: req.user._id,
+      category: 'expense_added',
+      title: `New expense in ${tripDoc?.title || 'trip'}`,
+      message: `${req.user.name} added "${title}" for ${formatPaiseLabel(amountPaise)}.`,
+      metadata: { tripId: String(tripId), expenseId: String(expense._id), amountPaise },
+    }).catch(() => {});
+  }
+  await checkAndNotifyBudgetThreshold(tripId).catch(() => {});
+
   res.status(201).json({
     success: true,
     data: populated,
@@ -176,7 +248,7 @@ export const createExpense = asyncHandler(async (req, res) => {
 
 export const listExpenses = asyncHandler(async (req, res) => {
   const tripId = req.params.tripId || req.query.tripId;
-  const { category, paidBy, splitMode, search, startDate, endDate, sortBy } = req.query;
+  const { category, paidBy, splitMode, search, startDate, endDate, sortBy, page, limit } = req.query;
 
   const filter = {};
   if (tripId) {
@@ -211,15 +283,34 @@ export const listExpenses = asyncHandler(async (req, res) => {
     if (endDate) filter.expenseDate.$lte = new Date(endDate);
   }
 
-  const expenses = await Expense.find(filter)
+  let query = Expense.find(filter)
     .populate('paidBy', 'name email upiId avatarColor')
     .populate('splits.userId', 'name email upiId avatarColor')
-    .sort(buildSortSpec(sortBy))
-    .lean();
+    .sort(buildSortSpec(sortBy));
+
+  let totalCount = null;
+  if (page !== undefined || limit !== undefined) {
+    const safeLimit = Number(limit) || 50;
+    const safePage = Number(page) || 1;
+    totalCount = await Expense.countDocuments(filter);
+    query = query.skip((safePage - 1) * safeLimit).limit(safeLimit);
+  }
+
+  const expenses = await query.lean();
 
   res.status(200).json({
     success: true,
     data: expenses,
+    ...(totalCount !== null
+      ? {
+          pagination: {
+            total: totalCount,
+            page: Number(page) || 1,
+            limit: Number(limit) || 50,
+            hasMore: ((Number(page) || 1) * (Number(limit) || 50)) < totalCount,
+          },
+        }
+      : {}),
   });
 });
 
@@ -269,7 +360,7 @@ export const updateExpense = asyncHandler(async (req, res) => {
 
   let nextSplits = expense.splits;
   if (nextSplitMode === 'equal') {
-    const existingIds = expense.splits.map((s) => String(s.userId));
+    const existingIds = Array.from(new Set(expense.splits.map((s) => String(s.userId))));
     const targetIds =
       Array.isArray(req.body.participantIds) && req.body.participantIds.length > 0
         ? Array.from(new Set(req.body.participantIds))
@@ -329,6 +420,8 @@ export const updateExpense = asyncHandler(async (req, res) => {
   });
 
   const saved = await expense.save();
+  await Trip.updateOne({ _id: expense.tripId }, { $inc: { settlementVersion: 1 } });
+
   const populated = await saved.populate([
     { path: 'paidBy', select: 'name email upiId avatarColor' },
     { path: 'splits.userId', select: 'name email upiId avatarColor' },
@@ -340,6 +433,19 @@ export const updateExpense = asyncHandler(async (req, res) => {
     actorId: req.user ? String(req.user._id) : null,
     actorName: req.user?.name || 'A member',
   });
+
+  if (req.user) {
+    const tripDoc = await Trip.findById(expense.tripId).select('title').lean();
+    await notifyActiveTripMembers({
+      tripId: expense.tripId,
+      actorId: req.user._id,
+      category: 'expense_edited',
+      title: `Expense updated in ${tripDoc?.title || 'trip'}`,
+      message: `${req.user.name} updated "${saved.title}" (${formatPaiseLabel(saved.amountPaise)}).`,
+      metadata: { tripId: String(expense.tripId), expenseId: String(saved._id), amountPaise: saved.amountPaise },
+    }).catch(() => {});
+  }
+  await checkAndNotifyBudgetThreshold(expense.tripId).catch(() => {});
 
   res.status(200).json({
     success: true,
@@ -358,6 +464,7 @@ export const deleteExpense = asyncHandler(async (req, res) => {
   assertCanModifyExpense(memberMap, expense, req.user);
 
   await expense.deleteOne();
+  await Trip.updateOne({ _id: expense.tripId }, { $inc: { settlementVersion: 1 } });
 
   emitToTrip(expense.tripId, 'expense:deleted', {
     tripId: String(expense.tripId),
@@ -378,6 +485,14 @@ export const parseReceiptUpload = asyncHandler(async (req, res) => {
     throw new ApiError(400, 'Please upload a receipt image file (field: receipt)', {
       code: 'RECEIPT_FILE_REQUIRED',
     });
+  }
+
+  if (!validateImageMagicBytes(req.file.buffer, req.file.mimetype)) {
+    throw new ApiError(
+      400,
+      'Uploaded file content does not match a valid PNG, JPEG, or WebP image',
+      { code: 'INVALID_FILE_SIGNATURE' }
+    );
   }
 
   const parsed = await extractReceiptWithOcr(req.file.buffer);

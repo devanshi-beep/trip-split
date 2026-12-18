@@ -37,6 +37,12 @@ export const requireAuth = asyncHandler(async (req, _res, next) => {
     });
   }
 
+  if ((decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
+    throw new ApiError(401, 'Session has been invalidated. Please log in again.', {
+      code: 'SESSION_INVALIDATED',
+    });
+  }
+
   req.user = user;
   next();
 });

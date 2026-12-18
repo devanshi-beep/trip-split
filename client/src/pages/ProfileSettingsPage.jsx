@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CheckCircle2, Copy, Shield, ShieldAlert } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Check, CheckCircle2, Copy, Download, KeyRound, Shield, ShieldAlert, Trash2 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { useTrips } from '../context/TripContext';
 import { extractApiErrorMessage } from '../services/api';
@@ -8,36 +9,57 @@ import { isValidUpiId } from '../utils/settlements';
 const AVATAR_SWATCHES = ['#FCEAD7', '#F9E3DE', '#CCE0DC', '#D9E2C4', '#CFD8E3'];
 
 export function ProfileSettingsPage() {
-  const { user, updateProfile, verifyUpi, showToast } = useTrips();
+  const navigate = useNavigate();
+  const { user, updateProfile, verifyUpi, changePassword, exportAccountData, deleteAccount, showToast } = useTrips();
 
-  const [name, setName] = useState(user.name);
-  const [email, setEmail] = useState(user.email);
-  const [upiId, setUpiId] = useState(user.upiId);
-  const [avatarColor, setAvatarColor] = useState(user.avatarColor);
-  const [defaultSplitMode, setDefaultSplitMode] = useState(user.defaultSplitMode || 'equal');
-  const [notifyOnExpense, setNotifyOnExpense] = useState(user.notifyOnExpense ?? true);
-  const [notifyOnSettlement, setNotifyOnSettlement] = useState(user.notifyOnSettlement ?? true);
-  const [allowInviteLinks, setAllowInviteLinks] = useState(user.allowInviteLinks ?? true);
+  const [name, setName] = useState(user?.name || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [upiId, setUpiId] = useState(user?.upiId || '');
+  const [avatarColor, setAvatarColor] = useState(user?.avatarColor || '#FCEAD7');
+  const [defaultSplitMode, setDefaultSplitMode] = useState(user?.defaultSplitMode || 'equal');
+  const [notifyOnExpense, setNotifyOnExpense] = useState(user?.notifyOnExpense ?? true);
+  const [notifyOnSettlement, setNotifyOnSettlement] = useState(user?.notifyOnSettlement ?? true);
+  const [notifyOnReminder, setNotifyOnReminder] = useState(user?.notifyOnReminder ?? true);
+  const [notifyOnBudget, setNotifyOnBudget] = useState(user?.notifyOnBudget ?? true);
+  const [allowInviteLinks, setAllowInviteLinks] = useState(user?.allowInviteLinks ?? true);
   const [saving, setSaving] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState('');
 
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+
+  const [exporting, setExporting] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
   useEffect(() => {
-    setName(user.name);
-    setEmail(user.email);
-    setUpiId(user.upiId);
-    setAvatarColor(user.avatarColor);
+    if (!user) return;
+    setName(user.name || '');
+    setEmail(user.email || '');
+    setUpiId(user.upiId || '');
+    setAvatarColor(user.avatarColor || '#FCEAD7');
     setDefaultSplitMode(user.defaultSplitMode || 'equal');
     setNotifyOnExpense(user.notifyOnExpense ?? true);
     setNotifyOnSettlement(user.notifyOnSettlement ?? true);
+    setNotifyOnReminder(user.notifyOnReminder ?? true);
+    setNotifyOnBudget(user.notifyOnBudget ?? true);
     setAllowInviteLinks(user.allowInviteLinks ?? true);
   }, [user]);
 
   const handleSave = async (e) => {
     e.preventDefault();
     setError('');
-    if (!name.trim()) {
-      setError('Display name cannot be empty.');
+    if (!name.trim() || name.trim().length < 2) {
+      setError('Display name must be at least 2 characters.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Please enter a valid email address.');
       return;
     }
     if (!isValidUpiId(upiId)) {
@@ -55,6 +77,8 @@ export function ProfileSettingsPage() {
         defaultSplitMode,
         notifyOnExpense,
         notifyOnSettlement,
+        notifyOnReminder,
+        notifyOnBudget,
         allowInviteLinks,
       });
     } catch (err) {
@@ -80,7 +104,69 @@ export function ProfileSettingsPage() {
     }
   };
 
-  const isUpiVerifiedAndSaved = user.upiVerified && upiId.trim() === user.upiId;
+  const isUpiVerifiedAndSaved = Boolean(user?.upiVerified) && upiId.trim() === (user?.upiId || '');
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPasswordError('');
+    if (!currentPassword) {
+      setPasswordError('Enter your current password.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPasswordError('New password must be at least 6 characters.');
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await changePassword({ currentPassword, newPassword });
+      setCurrentPassword('');
+      setNewPassword('');
+    } catch (err) {
+      setPasswordError(extractApiErrorMessage(err, 'Could not change password.'));
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
+  const handleExportData = async () => {
+    setExporting(true);
+    try {
+      const data = await exportAccountData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'trip-split-account-export.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Downloaded JSON copy of your Trip Split data');
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Could not export account data.'), 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleDeleteAccount = async (e) => {
+    e.preventDefault();
+    setDeleteError('');
+    if (!deletePassword) {
+      setDeleteError('Enter your password to confirm permanent deletion.');
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      await deleteAccount(deletePassword);
+      navigate('/', { replace: true });
+    } catch (err) {
+      setDeleteError(extractApiErrorMessage(err, 'Could not delete account.'));
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
   return (
     <AppShell
@@ -95,7 +181,7 @@ export function ProfileSettingsPage() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
           gap: 22,
           alignItems: 'start',
         }}
@@ -141,12 +227,12 @@ export function ProfileSettingsPage() {
                 .map((w) => w[0])
                 .join('')
                 .slice(0, 2)
-                .toUpperCase() || user.initials}
+                .toUpperCase() || user?.initials || 'TS'}
             </div>
 
             <div>
               <h2 className="editorial-heading" style={{ fontSize: '1.45rem', fontWeight: 700 }}>
-                {name || user.name}
+                {name || user?.name || 'Traveler'}
               </h2>
               <p style={{ margin: '4px 0 0', fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
                 {email}
@@ -361,9 +447,27 @@ export function ProfileSettingsPage() {
             </label>
 
             <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', fontSize: '0.88rem', fontWeight: 600 }}>
+              <span>Notify for pending payment reminders</span>
+              <input
+                type="checkbox"
+                checked={notifyOnReminder}
+                onChange={(e) => setNotifyOnReminder(e.target.checked)}
+              />
+            </label>
+
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', fontSize: '0.88rem', fontWeight: 600 }}>
+              <span>Notify when trip budget reaches 85% or exceeds limit</span>
+              <input
+                type="checkbox"
+                checked={notifyOnBudget}
+                onChange={(e) => setNotifyOnBudget(e.target.checked)}
+              />
+            </label>
+
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', fontSize: '0.88rem', fontWeight: 600 }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <Shield size={15} />
-                Require trip code for invite links
+                Allow shareable invite links on trips you create
               </span>
               <input
                 type="checkbox"
@@ -411,6 +515,193 @@ export function ProfileSettingsPage() {
             {saving ? 'Saving...' : 'Save Profile & UPI Settings'}
           </button>
         </form>
+      </div>
+
+      {/* Password, Data Export & Account Deletion Controls */}
+      <div
+        style={{
+          marginTop: 22,
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+          gap: 22,
+          alignItems: 'start',
+        }}
+      >
+        <form
+          onSubmit={handleChangePassword}
+          style={{
+            background: 'var(--surface-white)',
+            borderRadius: 'var(--radius-xl)',
+            padding: 24,
+            boxShadow: 'var(--shadow-soft)',
+            display: 'grid',
+            gap: 14,
+          }}
+        >
+          <h2 className="editorial-heading" style={{ fontSize: '1.25rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <KeyRound size={18} />
+            Change Password
+          </h2>
+          <div>
+            <label className="ts-label" htmlFor="sec-current-pw">
+              Current Password
+            </label>
+            <input
+              id="sec-current-pw"
+              type="password"
+              className="ts-input"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="ts-label" htmlFor="sec-new-pw">
+              New Password (minimum 6 characters)
+            </label>
+            <input
+              id="sec-new-pw"
+              type="password"
+              className="ts-input"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+          </div>
+          {passwordError && (
+            <div role="alert" style={{ background: 'var(--accent-danger-soft)', color: 'var(--accent-danger)', padding: '9px 12px', borderRadius: 10, fontSize: '0.82rem', fontWeight: 600 }}>
+              {passwordError}
+            </div>
+          )}
+          <button
+            type="submit"
+            disabled={changingPassword}
+            style={{
+              border: 'none',
+              borderRadius: 'var(--radius-pill)',
+              background: 'var(--btn-ink)',
+              color: '#FFFFFF',
+              padding: '11px 18px',
+              fontWeight: 700,
+              fontSize: '0.88rem',
+            }}
+          >
+            {changingPassword ? 'Updating...' : 'Update Password'}
+          </button>
+        </form>
+
+        <div
+          style={{
+            background: 'var(--surface-white)',
+            borderRadius: 'var(--radius-xl)',
+            padding: 24,
+            boxShadow: 'var(--shadow-soft)',
+            display: 'grid',
+            gap: 14,
+          }}
+        >
+          <h2 className="editorial-heading" style={{ fontSize: '1.25rem', fontWeight: 700 }}>
+            Data Export &amp; Account Controls
+          </h2>
+          <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--ink-secondary)', lineHeight: 1.55 }}>
+            Download a JSON archive of your trips, expenses, and settlement records, or permanently delete your account.
+          </p>
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={handleExportData}
+            style={{
+              border: '1px solid var(--border-medium)',
+              borderRadius: 'var(--radius-pill)',
+              background: 'var(--bg-canvas)',
+              padding: '10px 16px',
+              fontWeight: 700,
+              fontSize: '0.86rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 7,
+            }}
+          >
+            <Download size={15} />
+            {exporting ? 'Preparing Export...' : 'Download My Data (JSON)'}
+          </button>
+
+          {!confirmingDelete ? (
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              style={{
+                border: '1px solid rgba(251, 113, 133, 0.35)',
+                borderRadius: 'var(--radius-pill)',
+                background: 'var(--accent-danger-soft)',
+                color: 'var(--accent-danger)',
+                padding: '10px 16px',
+                fontWeight: 700,
+                fontSize: '0.86rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 7,
+              }}
+            >
+              <Trash2 size={15} />
+              Delete My Account
+            </button>
+          ) : (
+            <form onSubmit={handleDeleteAccount} style={{ display: 'grid', gap: 10, padding: 12, borderRadius: 12, background: 'var(--accent-danger-soft)' }}>
+              <label className="ts-label" htmlFor="delete-account-pw" style={{ color: 'var(--accent-danger)', marginBottom: 0 }}>
+                Confirm password to permanently delete account
+              </label>
+              <input
+                id="delete-account-pw"
+                type="password"
+                className="ts-input"
+                placeholder="Enter your password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+              />
+              {deleteError && (
+                <div role="alert" style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--accent-danger)' }}>
+                  {deleteError}
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="submit"
+                  disabled={deletingAccount}
+                  style={{
+                    border: 'none',
+                    borderRadius: 9999,
+                    background: 'var(--accent-danger)',
+                    color: '#FFFFFF',
+                    padding: '8px 14px',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  {deletingAccount ? 'Deleting...' : 'Confirm Permanent Deletion'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmingDelete(false);
+                    setDeletePassword('');
+                    setDeleteError('');
+                  }}
+                  style={{
+                    border: '1px solid var(--border-medium)',
+                    borderRadius: 9999,
+                    background: 'var(--surface-white)',
+                    padding: '8px 14px',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       </div>
     </AppShell>
   );

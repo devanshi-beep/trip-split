@@ -3,6 +3,20 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useTrips } from '../../context/TripContext';
 import { LoadingState } from '../ui/StateViews';
 
+export function getSafeRedirectPath(rawPath, fallback = '/dashboard') {
+  if (typeof rawPath !== 'string') return fallback;
+  const trimmed = rawPath.trim();
+  if (
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.includes('\\') ||
+    /[\t\r\n]/.test(trimmed)
+  ) {
+    return fallback;
+  }
+  return trimmed;
+}
+
 export function ProtectedRoute({ children }) {
   const { isAuthenticated, authLoading } = useTrips();
   const location = useLocation();
@@ -27,7 +41,8 @@ export function ProtectedRoute({ children }) {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    const safeFrom = `${location.pathname}${location.search || ''}`;
+    return <Navigate to="/login" replace state={{ from: { pathname: getSafeRedirectPath(safeFrom, '/dashboard') } }} />;
   }
 
   return children;

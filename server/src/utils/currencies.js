@@ -30,7 +30,7 @@ export function convertToInrPaise({
   const rate =
     originalCurrency === 'INR'
       ? 1
-      : Number(exchangeRateToInr || spec.defaultRateToInr);
+      : Number(exchangeRateToInr ?? spec.defaultRateToInr);
 
   if (!Number.isFinite(rate) || rate <= 0) {
     throw new Error('Exchange rate to INR must be a positive number');

@@ -102,10 +102,18 @@ export function parseReceiptText(rawText = '') {
   };
 }
 
-export async function extractReceiptWithOcr(imageBuffer) {
+export async function extractReceiptWithOcr(imageBuffer, { timeoutMs = 20000 } = {}) {
   const worker = await createWorker('eng');
+  let timerId = null;
   try {
-    const result = await worker.recognize(imageBuffer);
+    const recognitionPromise = worker.recognize(imageBuffer);
+    const timeoutPromise = new Promise((_, reject) => {
+      timerId = setTimeout(() => {
+        reject(new Error('Receipt OCR timed out. Please enter the amount manually.'));
+      }, timeoutMs);
+    });
+
+    const result = await Promise.race([recognitionPromise, timeoutPromise]);
     const text = result?.data?.text || '';
     const confidence = Math.round(result?.data?.confidence || 0);
     const parsed = parseReceiptText(text);
@@ -114,6 +122,7 @@ export async function extractReceiptWithOcr(imageBuffer) {
       confidence,
     };
   } finally {
-    await worker.terminate();
+    if (timerId) clearTimeout(timerId);
+    await worker.terminate().catch(() => {});
   }
 }

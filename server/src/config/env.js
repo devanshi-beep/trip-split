@@ -8,10 +8,15 @@ const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-const DEFAULT_DEV_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+const DEFAULT_DEV_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+];
 const DEFAULT_PROD_ORIGINS = ['https://trip-split-three-gamma.vercel.app'];
 
-function normalizeOrigin(raw = '') {
+export function normalizeOrigin(raw = '') {
   return String(raw).trim().replace(/\/+$/, '');
 }
 
@@ -98,4 +103,17 @@ export const env = {
     (NODE_ENV === 'production'
       ? ''
       : 'tripsplit_fallback_dev_invite_hmac_secret_please_override_in_env'),
+  RESEND_API_KEY: (process.env.RESEND_API_KEY || '').trim(),
+  EMAIL_WEBHOOK_URL: (process.env.EMAIL_WEBHOOK_URL || '').trim(),
+  EMAIL_FROM: (process.env.EMAIL_FROM || '').trim(),
 };
+
+export function validateProductionEnv(targetEnv = env) {
+  if (targetEnv.NODE_ENV !== 'production') return;
+  if (!targetEnv.JWT_SECRET || targetEnv.JWT_SECRET.length < 32) {
+    throw new Error('JWT_SECRET must be set (minimum 32 characters) in production');
+  }
+  if (!targetEnv.INVITE_SECRET || targetEnv.INVITE_SECRET.length < 32) {
+    throw new Error('INVITE_SECRET must be set (minimum 32 characters) in production');
+  }
+}

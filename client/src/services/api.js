@@ -33,6 +33,11 @@ export const userApi = {
   updateMe: (payload) => apiClient.patch('/users/me', payload).then((r) => r.data.data),
   verifyUpi: (upiId) =>
     apiClient.post('/users/me/upi/verify', { upiId }).then((r) => r.data.data),
+  changePassword: (payload) =>
+    apiClient.post('/users/me/password', payload).then((r) => r.data.data),
+  exportData: () => apiClient.get('/users/me/export').then((r) => r.data.data),
+  deleteAccount: (payload) =>
+    apiClient.delete('/users/me', { data: payload }).then((r) => r.data.data),
 };
 
 export const tripApi = {
@@ -48,6 +53,10 @@ export const tripApi = {
   manageInvite: (tripId, payload) =>
     apiClient.post(`/trips/${tripId}/invite`, payload).then((r) => r.data.data),
   getSummary: (tripId) => apiClient.get(`/trips/${tripId}/summary`).then((r) => r.data.data),
+  downloadPdfReport: (tripId) =>
+    apiClient.get(`/trips/${tripId}/report.pdf`, { responseType: 'blob' }).then((r) => r.data),
+  downloadCsvReport: (tripId) =>
+    apiClient.get(`/trips/${tripId}/report.csv`, { responseType: 'blob' }).then((r) => r.data),
 };
 
 export const expenseApi = {
@@ -78,8 +87,24 @@ export const analyticsApi = {
 };
 
 export const settlementApi = {
-  list: () => apiClient.get('/settlements').then((r) => r.data.data),
+  list: (params = {}) => apiClient.get('/settlements', { params }).then((r) => r.data.data),
+  initiate: (payload) =>
+    apiClient.post('/settlements/initiate', payload).then((r) => r.data.data),
+  submitProof: (settlementId, payload) =>
+    apiClient.patch(`/settlements/${settlementId}/submit`, payload).then((r) => r.data.data),
+  verify: (settlementId, payload) =>
+    apiClient.patch(`/settlements/${settlementId}/verify`, payload).then((r) => r.data.data),
+  cancel: (settlementId, payload = {}) =>
+    apiClient.patch(`/settlements/${settlementId}/cancel`, payload).then((r) => r.data.data),
   confirm: (payload) => apiClient.post('/settlements/confirm', payload).then((r) => r.data.data),
+  remind: (payload) => apiClient.post('/settlements/remind', payload).then((r) => r.data.data),
+};
+
+export const notificationApi = {
+  list: (params = {}) => apiClient.get('/notifications', { params }).then((r) => r.data.data),
+  markRead: (notificationId) =>
+    apiClient.patch(`/notifications/${notificationId}/read`).then((r) => r.data.data),
+  markAllRead: () => apiClient.patch('/notifications/read-all').then((r) => r.data.data),
 };
 
 export const inviteApi = {

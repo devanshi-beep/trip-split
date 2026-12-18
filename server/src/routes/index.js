@@ -7,6 +7,7 @@ import expenseRoutes from './expenseRoutes.js';
 import inviteRoutes from './inviteRoutes.js';
 import settlementRoutes from './settlementRoutes.js';
 import analyticsRoutes from './analyticsRoutes.js';
+import notificationRoutes from './notificationRoutes.js';
 
 const router = Router();
 
@@ -18,5 +19,6 @@ router.use('/expenses', expenseRoutes);
 router.use('/invites', inviteRoutes);
 router.use('/settlements', settlementRoutes);
 router.use('/analytics', analyticsRoutes);
+router.use('/notifications', notificationRoutes);
 
 export default router;

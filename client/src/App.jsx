@@ -3,10 +3,12 @@ import { MotionConfig } from 'framer-motion';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { TripProvider } from './context/TripContext';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { LoadingState } from './components/ui/StateViews';
 import { LandingPage } from './pages/LandingPage';
 import { AuthPage } from './pages/AuthPage';
 import { JoinTripPage } from './pages/JoinTripPage';
+import { PrivacyPolicyPage, SupportPage, TermsOfServicePage } from './pages/LegalPages';
 
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
@@ -53,7 +55,11 @@ export function AppRoutes() {
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/signup" element={<AuthPage mode="signup" />} />
         <Route path="/forgot-password" element={<AuthPage mode="forgot" />} />
+        <Route path="/reset-password" element={<AuthPage mode="forgot" />} />
         <Route path="/invite/:token" element={<JoinTripPage />} />
+        <Route path="/privacy" element={<PrivacyPolicyPage />} />
+        <Route path="/terms" element={<TermsOfServicePage />} />
+        <Route path="/support" element={<SupportPage />} />
 
         <Route
           path="/dashboard"
@@ -128,12 +134,19 @@ export function AppRoutes() {
 
 export default function App() {
   return (
-    <MotionConfig reducedMotion="user">
-      <TripProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
-      </TripProvider>
-    </MotionConfig>
+    <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <TripProvider>
+          <BrowserRouter
+            future={{
+              v7_startTransition: true,
+              v7_relativeSplatPath: true,
+            }}
+          >
+            <AppRoutes />
+          </BrowserRouter>
+        </TripProvider>
+      </MotionConfig>
+    </ErrorBoundary>
   );
 }

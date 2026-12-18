@@ -1,4 +1,5 @@
 import { ZodError } from 'zod';
+import multer from 'multer';
 import { ApiError } from '../utils/ApiError.js';
 import { env } from '../config/env.js';
 
@@ -29,6 +30,17 @@ export function errorHandler(err, _req, res, _next) {
       path: issue.path.join('.'),
       message: issue.message,
     }));
+  } else if (err instanceof multer.MulterError) {
+    statusCode = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    code = err.code || 'UPLOAD_ERROR';
+    message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'Receipt image exceeds the 5 MB size limit'
+        : err.message || 'Invalid file upload';
+  } else if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    statusCode = 400;
+    code = 'INVALID_JSON';
+    message = 'Malformed JSON request body';
   } else if (err?.name === 'ValidationError') {
     statusCode = 400;
     code = 'MONGOOSE_VALIDATION_ERROR';
@@ -64,6 +76,10 @@ export function errorHandler(err, _req, res, _next) {
         : {}),
     },
   };
+
+  if (statusCode >= 500 && code === 'INTERNAL_SERVER_ERROR') {
+    console.error(`[errorHandler] ${code}:`, err?.message || err);
+  }
 
   res.status(statusCode).json(payload);
 }

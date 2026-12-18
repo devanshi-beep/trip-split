@@ -29,6 +29,8 @@ export function normalizeUser(rawUser) {
     defaultSplitMode: rawUser.defaultSplitMode || 'equal',
     notifyOnExpense: rawUser.notifyOnExpense ?? true,
     notifyOnSettlement: rawUser.notifyOnSettlement ?? true,
+    notifyOnReminder: rawUser.notifyOnReminder ?? true,
+    notifyOnBudget: rawUser.notifyOnBudget ?? true,
     allowInviteLinks: rawUser.allowInviteLinks ?? true,
   };
 }
@@ -48,6 +50,7 @@ export function normalizeMember(rawMember) {
     color: userObj.avatarColor || rawMember.color || '#FCEAD7',
     initials: getInitials(name),
     role: rawMember.role || 'member',
+    status: rawMember.status || 'active',
   };
 }
 
@@ -133,6 +136,16 @@ export function normalizeCompletedSettlement(raw) {
   const toObj = raw.toUserId && typeof raw.toUserId === 'object' ? raw.toUserId : null;
   const confirmedByObj =
     raw.confirmedBy && typeof raw.confirmedBy === 'object' ? raw.confirmedBy : null;
+  const initiatedByObj =
+    raw.initiatedBy && typeof raw.initiatedBy === 'object' ? raw.initiatedBy : null;
+  const submittedByObj =
+    raw.submittedBy && typeof raw.submittedBy === 'object' ? raw.submittedBy : null;
+  const verifiedByObj =
+    raw.verifiedBy && typeof raw.verifiedBy === 'object' ? raw.verifiedBy : null;
+  const cancelledByObj =
+    raw.cancelledBy && typeof raw.cancelledBy === 'object' ? raw.cancelledBy : null;
+
+  const primaryTs = raw.completedAt || raw.updatedAt || raw.createdAt || null;
 
   return {
     id,
@@ -146,12 +159,23 @@ export function normalizeCompletedSettlement(raw) {
     toUpiId: toObj?.upiId || raw.upiId || raw.toUpiId || '',
     amountPaise: raw.amountPaise,
     status: raw.status || 'completed',
+    paymentMethod: raw.paymentMethod || 'upi',
     upiRef: raw.upiRef || '',
     note: raw.note || '',
-    confirmedByName: confirmedByObj?.name || raw.confirmedByName || '',
+    disputeReason: raw.disputeReason || '',
+    confirmedByName: confirmedByObj?.name || verifiedByObj?.name || raw.confirmedByName || '',
+    initiatedByName: initiatedByObj?.name || '',
+    submittedByName: submittedByObj?.name || '',
+    verifiedByName: verifiedByObj?.name || '',
+    cancelledByName: cancelledByObj?.name || '',
     completedAt: raw.completedAt
       ? new Date(raw.completedAt).toISOString().slice(0, 10)
       : '',
+    dateTimeIso: primaryTs ? new Date(primaryTs).toISOString() : '',
+    createdAt: raw.createdAt ? new Date(raw.createdAt).toISOString() : '',
+    updatedAt: raw.updatedAt ? new Date(raw.updatedAt).toISOString() : '',
     auditTrail: Array.isArray(raw.auditTrail) ? raw.auditTrail : [],
   };
 }
+
+export const normalizeSettlementRecord = normalizeCompletedSettlement;

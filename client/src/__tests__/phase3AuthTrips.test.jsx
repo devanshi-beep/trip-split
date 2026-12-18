@@ -223,16 +223,15 @@ describe('Phase 3 Frontend Auth, Protected Routes, RBAC & Invite Flows', () => {
     expect(screen.queryByRole('button', { name: /Rotate Link/i })).not.toBeInTheDocument();
   });
 
-  it('allows recovering password via Forgot Password verification and reset flow', async () => {
+  it('requests email reset link via Forgot Password and resets password via ?token= link', async () => {
     const user = userEvent.setup();
     authApi.me.mockRejectedValueOnce(new Error('Unauthorized'));
     authApi.forgotPassword.mockResolvedValueOnce({
-      resetToken: 'reset-tok-1234567890abcdef',
-      expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      sent: true,
+      message: 'If an account exists for that email address, a password reset link has been sent.',
     });
-    authApi.resetPassword.mockResolvedValueOnce({ reset: true });
 
-    render(
+    const { unmount } = render(
       <TripProvider>
         <MemoryRouter initialEntries={['/login']}>
           <AppRoutes />
@@ -244,10 +243,24 @@ describe('Phase 3 Frontend Auth, Protected Routes, RBAC & Invite Flows', () => {
     await user.click(forgotLink);
 
     expect(await screen.findByRole('heading', { name: /Reset Password/i })).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Full Name/i), 'Aarav Sharma');
     await user.type(screen.getByLabelText(/Email Address/i), 'aarav@tripsplit.in');
-    await user.type(screen.getByLabelText(/Your UPI ID/i), 'aarav@okicici');
-    await user.click(screen.getByRole('button', { name: /Verify Account & Continue/i }));
+    await user.click(screen.getByRole('button', { name: /Send Reset Link/i }));
+
+    expect(authApi.forgotPassword).toHaveBeenCalledWith({ email: 'aarav@tripsplit.in' });
+    expect(await screen.findByRole('status')).toHaveTextContent(/password reset link has been sent/i);
+    unmount();
+
+    // Clicking emailed reset link opens Create New Password directly
+    authApi.me.mockRejectedValueOnce(new Error('Unauthorized'));
+    authApi.resetPassword.mockResolvedValueOnce({ reset: true });
+
+    render(
+      <TripProvider>
+        <MemoryRouter initialEntries={['/forgot-password?token=reset-tok-1234567890abcdef']}>
+          <AppRoutes />
+        </MemoryRouter>
+      </TripProvider>
+    );
 
     expect(await screen.findByRole('heading', { name: /Create New Password/i })).toBeInTheDocument();
     await user.type(screen.getByLabelText(/^New Password$/i), 'newSecret999');

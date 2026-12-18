@@ -4,6 +4,18 @@ const objectIdSchema = z
   .string()
   .regex(/^[0-9a-fA-F]{24}$/, 'Must be a valid 24-character MongoDB ObjectId');
 
+const MAX_SAFE_PAISE = 100000000000;
+
+export const listTripsQuerySchema = z.object({
+  status: z.enum(['active', 'settling', 'settled']).optional(),
+  page: z.coerce.number().int().min(1).max(10000).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+});
+
+export const analyticsQuerySchema = z.object({
+  tripId: objectIdSchema.optional(),
+});
+
 export const tripIdParamSchema = z.object({
   tripId: objectIdSchema,
 });
@@ -21,6 +33,7 @@ export const createTripSchema = z.object({
     .number({ invalid_type_error: 'budgetPaise must be a number' })
     .int('budgetPaise must be an integer (paise)')
     .min(0, 'budgetPaise cannot be negative')
+    .max(MAX_SAFE_PAISE, 'budgetPaise exceeds maximum supported amount')
     .optional(),
   currency: z.enum(['INR', 'USD', 'EUR', 'GBP', 'THB', 'AED', 'SGD', 'JPY']).optional(),
   theme: z.enum(['mint', 'sage', 'slate', 'blush', 'apricot']).optional(),
@@ -40,6 +53,7 @@ export const updateTripSchema = z
       .number({ invalid_type_error: 'budgetPaise must be a number' })
       .int('budgetPaise must be an integer (paise)')
       .min(0, 'budgetPaise cannot be negative')
+      .max(MAX_SAFE_PAISE, 'budgetPaise exceeds maximum supported amount')
       .optional(),
     currency: z.enum(['INR', 'USD', 'EUR', 'GBP', 'THB', 'AED', 'SGD', 'JPY']).optional(),
     theme: z.enum(['mint', 'sage', 'slate', 'blush', 'apricot']).optional(),

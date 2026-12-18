@@ -1,3 +1,4 @@
+import { env, normalizeOrigin } from '../config/env.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -10,6 +11,10 @@ import {
   signAuthToken,
   verifyPassword,
 } from '../utils/auth.js';
+import {
+  isPasswordResetEmailConfigured,
+  sendPasswordResetEmail,
+} from '../utils/mailer.js';
 
 export const register = asyncHandler(async (req, res) => {
   const { name, email, upiId, password, avatarColor } = req.body;
@@ -87,32 +92,43 @@ export const getCurrentUser = asyncHandler(async (req, res) => {
 });
 
 export const forgotPassword = asyncHandler(async (req, res) => {
-  const { email, name, upiId } = req.body;
-
-  const user = await User.findOne({ email });
-  const matchesOwnership =
-    Boolean(user) &&
-    user.name.trim().toLowerCase() === name.trim().toLowerCase() &&
-    user.upiId.trim().toLowerCase() === upiId.trim().toLowerCase();
-
-  if (!matchesOwnership) {
+  if (!isPasswordResetEmailConfigured()) {
     throw new ApiError(
-      400,
-      'Account details did not match our records. Check your email, full name, and registered UPI ID.',
-      { code: 'ACCOUNT_VERIFICATION_FAILED' }
+      503,
+      'Password reset email delivery is currently unavailable on this server. Please contact support or try again later.',
+      { code: 'EMAIL_DELIVERY_NOT_CONFIGURED' }
     );
   }
 
-  const { rawToken, tokenHash, expiresAt } = createPasswordResetToken(15);
-  user.passwordResetTokenHash = tokenHash;
-  user.passwordResetExpiresAt = expiresAt;
-  await user.save();
+  const { email } = req.body;
+  const user = await User.findOne({ email });
 
+  if (user) {
+    const { rawToken, tokenHash, expiresAt } = createPasswordResetToken(15);
+    user.passwordResetTokenHash = tokenHash;
+    user.passwordResetExpiresAt = expiresAt;
+    await user.save();
+
+    const requestOrigin = normalizeOrigin(req.headers.origin || '');
+    const clientOrigin = env.ALLOWED_ORIGINS.includes(requestOrigin)
+      ? requestOrigin
+      : env.CLIENT_ORIGIN;
+    const resetUrl = `${clientOrigin}/forgot-password?token=${encodeURIComponent(rawToken)}`;
+    await sendPasswordResetEmail({
+      to: user.email,
+      name: user.name,
+      resetUrl,
+      expiresMinutes: 15,
+    });
+  }
+
+  // Generic response prevents account enumeration and never leaks raw reset tokens in HTTP JSON
   res.status(200).json({
     success: true,
     data: {
-      resetToken: rawToken,
-      expiresAt,
+      sent: true,
+      message:
+        'If an account exists for that email address, a password reset link has been sent.',
     },
   });
 });
@@ -133,6 +149,7 @@ export const resetPassword = asyncHandler(async (req, res) => {
   }
 
   user.passwordHash = await hashPassword(newPassword);
+  user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   user.passwordResetTokenHash = null;
   user.passwordResetExpiresAt = null;
   await user.save();

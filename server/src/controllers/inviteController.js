@@ -3,6 +3,8 @@ import { TripMember } from '../models/TripMember.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { parseAndVerifyInviteToken } from '../utils/auth.js';
+import { emitToTrip } from '../socket/index.js';
+import { notifyActiveTripMembers } from '../utils/notifications.js';
 
 async function resolveValidInviteTrip(token) {
   const parsed = parseAndVerifyInviteToken(token);
@@ -90,6 +92,22 @@ export const joinViaInvite = asyncHandler(async (req, res) => {
       tripId: trip._id,
       userId: req.user._id,
       role: 'member',
+    });
+  }
+
+  if (!alreadyMember) {
+    await notifyActiveTripMembers({
+      tripId: trip._id,
+      actorId: req.user._id,
+      category: 'member_joined',
+      title: `New traveler joined ${trip.title}`,
+      message: `${req.user.name} joined ${trip.title} via invite link.`,
+      metadata: { tripId: String(trip._id), memberUserId: String(req.user._id) },
+    }).catch(() => {});
+
+    emitToTrip(trip._id, 'trip:member_updated', {
+      tripId: String(trip._id),
+      actorId: String(req.user._id),
     });
   }
 

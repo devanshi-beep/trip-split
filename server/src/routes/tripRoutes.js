@@ -11,12 +11,17 @@ import {
   updateTrip,
 } from '../controllers/tripController.js';
 import { createExpense, listExpenses } from '../controllers/expenseController.js';
-import { getShareableTripSummary } from '../controllers/analyticsController.js';
+import {
+  exportTripCsvReport,
+  exportTripPdfReport,
+  getShareableTripSummary,
+} from '../controllers/analyticsController.js';
 import { requireAuth, requireTripRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import {
   addTripMemberSchema,
   createTripSchema,
+  listTripsQuerySchema,
   tripIdParamSchema,
   tripMemberParamSchema,
   updateInviteSchema,
@@ -30,7 +35,7 @@ router.use(requireAuth);
 
 router
   .route('/')
-  .get(listTrips)
+  .get(validate({ query: listTripsQuerySchema }), listTrips)
   .post(validate({ body: createTripSchema }), createTrip);
 
 router
@@ -89,6 +94,20 @@ router.get(
   validate({ params: tripIdParamSchema }),
   requireTripRole(['organizer', 'member']),
   getShareableTripSummary
+);
+
+router.get(
+  '/:tripId/report.pdf',
+  validate({ params: tripIdParamSchema }),
+  requireTripRole(['organizer', 'member']),
+  exportTripPdfReport
+);
+
+router.get(
+  '/:tripId/report.csv',
+  validate({ params: tripIdParamSchema }),
+  requireTripRole(['organizer', 'member']),
+  exportTripCsvReport
 );
 
 router

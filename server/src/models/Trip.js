@@ -26,8 +26,8 @@ const tripSchema = new mongoose.Schema(
       type: Number,
       default: 0,
       validate: {
-        validator: (v) => Number.isInteger(v) && v >= 0,
-        message: 'budgetPaise must be a non-negative integer (in paise)',
+        validator: (v) => Number.isSafeInteger(v) && v >= 0 && v <= 100000000000,
+        message: 'budgetPaise must be a valid non-negative integer (in paise)',
       },
     },
     currency: {
@@ -53,6 +53,7 @@ const tripSchema = new mongoose.Schema(
     dateRange: {
       type: String,
       trim: true,
+      maxlength: 80,
       default: 'Upcoming Trip',
     },
     status: {
@@ -77,6 +78,10 @@ const tripSchema = new mongoose.Schema(
     settlementVersion: {
       type: Number,
       default: 0,
+      validate: {
+        validator: (v) => Number.isSafeInteger(v) && v >= 0,
+        message: 'settlementVersion must be a non-negative integer',
+      },
     },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,

@@ -3,8 +3,11 @@ import { Settlement } from '../models/Settlement.js';
 import { Trip } from '../models/Trip.js';
 import { TripMember } from '../models/TripMember.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { buildTripReportCsv } from '../utils/csvReport.js';
 import { calculateMemberBalances } from '../utils/money.js';
+import { buildTripReportPdfBuffer } from '../utils/pdfReport.js';
 import { solveMinimumSettlements } from '../utils/settlementSolver.js';
+import { buildLedgerMembers } from '../utils/tripLedger.js';
 
 function formatInrFromPaise(paise) {
   const whole = Math.floor(Math.abs(paise) / 100);
@@ -101,11 +104,17 @@ export const getAnalytics = asyncHandler(async (req, res) => {
 
   const [trips, members, expenses, completedSettlements] = await Promise.all([
     Trip.find({ _id: { $in: targetTripIds } }).lean(),
-    TripMember.find({ tripId: { $in: targetTripIds }, status: 'active' })
+    TripMember.find({ tripId: { $in: targetTripIds } })
       .populate('userId', 'name email upiId avatarColor')
       .lean(),
-    Expense.find({ tripId: { $in: targetTripIds } }).lean(),
-    Settlement.find({ tripId: { $in: targetTripIds }, status: 'completed' }).lean(),
+    Expense.find({ tripId: { $in: targetTripIds } })
+      .populate('paidBy', 'name email upiId avatarColor')
+      .populate('splits.userId', 'name email upiId avatarColor')
+      .lean(),
+    Settlement.find({ tripId: { $in: targetTripIds }, status: 'completed' })
+      .populate('fromUserId', 'name email upiId avatarColor')
+      .populate('toUserId', 'name email upiId avatarColor')
+      .lean(),
   ]);
 
   const totalSpentPaise = expenses.reduce((acc, e) => acc + e.amountPaise, 0);
@@ -146,22 +155,18 @@ export const getAnalytics = asyncHandler(async (req, res) => {
     const tExpenses = expenses.filter((e) => String(e.tripId) === tid);
     const tCompleted = completedSettlements.filter((s) => String(s.tripId) === tid);
 
-    const userMeta = new Map();
-    const memberIds = [];
-    for (const tm of tMembers) {
-      const u = tm.userId;
-      if (!u) continue;
-      const uid = String(u._id);
-      memberIds.push(uid);
-      userMeta.set(uid, u);
-    }
+    const { memberIds, memberMetaMap } = buildLedgerMembers(
+      tMembers,
+      tExpenses,
+      tCompleted
+    );
 
     const balances = calculateMemberBalances(memberIds, tExpenses, tCompleted);
     for (const b of balances) {
-      const u = userMeta.get(b.userId);
+      const u = memberMetaMap.get(b.userId);
       const prev = memberAgg.get(b.userId) || {
         userId: b.userId,
-        name: u?.name || 'Member',
+        name: u?.name || 'Former Member',
         paidPaise: 0,
         sharePaise: 0,
         netPaise: 0,
@@ -237,32 +242,41 @@ export const getAnalytics = asyncHandler(async (req, res) => {
   });
 });
 
-export const getShareableTripSummary = asyncHandler(async (req, res) => {
-  const { tripId } = req.params;
-  const trip = req.trip.toObject();
-
-  const [members, expenses, completedSettlements] = await Promise.all([
-    TripMember.find({ tripId, status: 'active' })
+async function buildTripReportData(tripId, tripObj) {
+  const [members, expenses, allSettlements] = await Promise.all([
+    TripMember.find({ tripId })
       .populate('userId', 'name email upiId upiVerified')
       .lean(),
-    Expense.find({ tripId }).sort({ expenseDate: -1 }).lean(),
-    Settlement.find({ tripId, status: 'completed' }).lean(),
+    Expense.find({ tripId })
+      .populate('paidBy', 'name email upiId upiVerified')
+      .populate('splits.userId', 'name email upiId upiVerified')
+      .sort({ expenseDate: -1, createdAt: -1 })
+      .lean(),
+    Settlement.find({ tripId })
+      .populate('fromUserId', 'name email upiId upiVerified')
+      .populate('toUserId', 'name email upiId upiVerified')
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .lean(),
   ]);
 
-  const userMeta = new Map();
-  const memberIds = [];
-  for (const m of members) {
-    const u = m.userId;
-    if (!u) continue;
-    const uid = String(u._id);
-    memberIds.push(uid);
-    userMeta.set(uid, u);
-  }
+  const completedSettlements = allSettlements.filter((s) => s.status === 'completed');
+
+  const { memberIds, memberMetaMap } = buildLedgerMembers(
+    members,
+    expenses,
+    completedSettlements
+  );
+
+  const ledgerMembers = memberIds.map((uid) => ({
+    userId: uid,
+    name: memberMetaMap.get(uid)?.name || 'Former Member',
+    upiId: memberMetaMap.get(uid)?.upiId || '',
+  }));
 
   const balances = calculateMemberBalances(memberIds, expenses, completedSettlements).map((b) => ({
     ...b,
-    name: userMeta.get(b.userId)?.name || 'Member',
-    upiId: userMeta.get(b.userId)?.upiId || '',
+    name: memberMetaMap.get(b.userId)?.name || 'Former Member',
+    upiId: memberMetaMap.get(b.userId)?.upiId || '',
   }));
 
   const settlementPlan = solveMinimumSettlements(balances, String(tripId));
@@ -270,26 +284,61 @@ export const getShareableTripSummary = asyncHandler(async (req, res) => {
 
   const catMap = new Map();
   for (const e of expenses) {
-    catMap.set(e.category, (catMap.get(e.category) || 0) + e.amountPaise);
+    const existing = catMap.get(e.category) || { category: e.category, amountPaise: 0, count: 0 };
+    existing.amountPaise += e.amountPaise;
+    existing.count += 1;
+    catMap.set(e.category, existing);
   }
-  const categoryBreakdown = Array.from(catMap.entries())
-    .map(([category, amountPaise]) => ({ category, amountPaise }))
-    .sort((a, b) => b.amountPaise - a.amountPaise);
+  const categoryBreakdown = Array.from(catMap.values()).sort(
+    (a, b) => b.amountPaise - a.amountPaise
+  );
+
+  return {
+    trip: tripObj,
+    generatedAt: new Date().toISOString(),
+    members: ledgerMembers,
+    expenses,
+    settlementHistory: allSettlements,
+    completedSettlements,
+    totalSpentPaise,
+    categoryBreakdown,
+    balances,
+    settlementPlan,
+  };
+}
+
+function buildSafeReportFilename(title, ext) {
+  const slug = String(title || 'trip')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60);
+  return `${slug || 'trip'}-report.${ext}`;
+}
+
+export const getShareableTripSummary = asyncHandler(async (req, res) => {
+  const { tripId } = req.params;
+  const trip = req.trip.toObject();
+  const report = await buildTripReportData(tripId, trip);
 
   const lines = [
-    `Trip Split Summary — ${trip.title} (${trip.location})`,
-    `Dates: ${trip.dateRange} | Travelers: ${balances.length} | Total Spent: ${formatInrFromPaise(totalSpentPaise)}`,
+    `Trip Split Summary — ${trip.title}${trip.location ? ` (${trip.location})` : ''}`,
+    `Dates: ${trip.dateRange} | Travelers: ${report.balances.length} | Total Spent: ${formatInrFromPaise(
+      report.totalSpentPaise
+    )}`,
     '',
     'Member Balances:',
-    ...balances.map(
+    ...report.balances.map(
       (b) =>
-        `- ${b.name}: Paid ${formatInrFromPaise(b.paidPaise)}, Share ${formatInrFromPaise(b.sharePaise)}, Net ${formatInrFromPaise(b.netPaise)}`
+        `- ${b.name}: Paid ${formatInrFromPaise(b.paidPaise)}, Share ${formatInrFromPaise(
+          b.sharePaise
+        )}, Net ${formatInrFromPaise(b.netPaise)}`
     ),
     '',
     'Minimum UPI Settlement Plan:',
-    ...(settlementPlan.transfers.length === 0
+    ...(report.settlementPlan.transfers.length === 0
       ? ['- Everyone is completely settled!']
-      : settlementPlan.transfers.map(
+      : report.settlementPlan.transfers.map(
           (t) =>
             `- ${t.fromUser.name} pays ${formatInrFromPaise(t.amountPaise)} to ${t.toUser.name} (${t.upiId})`
         )),
@@ -299,12 +348,37 @@ export const getShareableTripSummary = asyncHandler(async (req, res) => {
     success: true,
     data: {
       trip,
-      totalSpentPaise,
-      expenseCount: expenses.length,
-      categoryBreakdown,
-      balances,
-      settlementPlan,
+      generatedAt: report.generatedAt,
+      totalSpentPaise: report.totalSpentPaise,
+      expenseCount: report.expenses.length,
+      categoryBreakdown: report.categoryBreakdown,
+      balances: report.balances,
+      settlementPlan: report.settlementPlan,
+      settlementHistory: report.settlementHistory,
       shareText: lines.join('\n'),
     },
   });
+});
+
+export const exportTripPdfReport = asyncHandler(async (req, res) => {
+  const { tripId } = req.params;
+  const report = await buildTripReportData(tripId, req.trip.toObject());
+  const pdfBuffer = buildTripReportPdfBuffer(report);
+  const filename = buildSafeReportFilename(report.trip.title, 'pdf');
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('Content-Length', String(pdfBuffer.length));
+  res.status(200).send(pdfBuffer);
+});
+
+export const exportTripCsvReport = asyncHandler(async (req, res) => {
+  const { tripId } = req.params;
+  const report = await buildTripReportData(tripId, req.trip.toObject());
+  const csvContent = buildTripReportCsv(report);
+  const filename = buildSafeReportFilename(report.trip.title, 'csv');
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.status(200).send(csvContent);
 });

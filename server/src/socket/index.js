@@ -12,8 +12,12 @@ function parseCookies(cookieHeader = '') {
     const idx = part.indexOf('=');
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
-    const val = decodeURIComponent(part.slice(idx + 1).trim());
-    cookies[key] = val;
+    const rawVal = part.slice(idx + 1).trim();
+    try {
+      cookies[key] = decodeURIComponent(rawVal);
+    } catch {
+      cookies[key] = rawVal;
+    }
   }
   return cookies;
 }
@@ -47,6 +51,9 @@ export function initSocketServer(httpServer) {
       if (!user) {
         return next(new Error('User not found'));
       }
+      if ((decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
+        return next(new Error('Session invalidated'));
+      }
 
       socket.user = user;
       next();
@@ -56,6 +63,8 @@ export function initSocketServer(httpServer) {
   });
 
   io.on('connection', async (socket) => {
+    socket.join(`user:${String(socket.user._id)}`);
+
     // Automatically subscribe socket to all active trips of the authenticated user
     try {
       const memberships = await TripMember.find({
@@ -108,4 +117,28 @@ export function getIo() {
 export function emitToTrip(tripId, eventName, payload) {
   if (!ioInstance || !tripId) return;
   ioInstance.to(`trip:${String(tripId)}`).emit(eventName, payload);
+}
+
+export function emitToUser(userId, eventName, payload) {
+  if (!ioInstance || !userId) return;
+  ioInstance.to(`user:${String(userId)}`).emit(eventName, payload);
+}
+
+export async function evictUserFromTripRoom(tripId, userId) {
+  if (!ioInstance || !tripId || !userId) return;
+  const room = `trip:${String(tripId)}`;
+  const sockets = await ioInstance.in(room).fetchSockets();
+  for (const sock of sockets) {
+    if (String(sock.user?._id) === String(userId)) {
+      sock.emit('trip:member_removed', { tripId: String(tripId) });
+      sock.leave(room);
+    }
+  }
+}
+
+export async function evictTripRoom(tripId) {
+  if (!ioInstance || !tripId) return;
+  const room = `trip:${String(tripId)}`;
+  ioInstance.to(room).emit('trip:deleted', { tripId: String(tripId) });
+  ioInstance.in(room).socketsLeave(room);
 }

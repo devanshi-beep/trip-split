@@ -25,13 +25,14 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
   const [currency, setCurrency] = useState('INR');
   const [exchangeRate, setExchangeRate] = useState('1');
   const [amountInput, setAmountInput] = useState('');
-  const [paidBy, setPaidBy] = useState(user.id);
+  const [paidBy, setPaidBy] = useState(user?.id || '');
   const [splitMode, setSplitMode] = useState('equal');
   const [selectedMemberIds, setSelectedMemberIds] = useState([]);
   const [customRupeesMap, setCustomRupeesMap] = useState({});
   const [date, setDate] = useState('2026-08-14');
   const [notes, setNotes] = useState('');
   const [scanningReceipt, setScanningReceipt] = useState(false);
+  const [ocrNotice, setOcrNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [conflictDetected, setConflictDetected] = useState(false);
   const [error, setError] = useState('');
@@ -41,10 +42,21 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
     [trips, tripId]
   );
 
-  // Initialize modal state for Add vs Edit
+  // Close modal cleanly with Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  // Initialize modal fields ONLY when opening or switching Add vs Edit (never reset on live socket trip updates)
   useEffect(() => {
     if (!isOpen) return;
     setError('');
+    setOcrNotice('');
     setConflictDetected(false);
     if (editingExpense) {
       const origCurr = editingExpense.originalCurrency || 'INR';
@@ -80,23 +92,24 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
       setCurrency('INR');
       setExchangeRate('1');
       setAmountInput('');
-      setSplitMode(user.defaultSplitMode || 'equal');
+      setSplitMode(user?.defaultSplitMode || 'equal');
       setDate(new Date().toISOString().slice(0, 10));
       setNotes('');
     }
-  }, [isOpen, editingExpense, initialTripId, trips, user.defaultSplitMode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, editingExpense, initialTripId]);
 
   useEffect(() => {
-    if (!selectedTrip || editingExpense) return;
+    if (!isOpen || !selectedTrip || editingExpense) return;
     const ids = selectedTrip.members.map((m) => m.id);
     setSelectedMemberIds(ids);
-    setPaidBy(ids.includes(user.id) ? user.id : ids[0] || '');
+    setPaidBy(user?.id && ids.includes(user.id) ? user.id : ids[0] || '');
     const initialMap = {};
     ids.forEach((id) => {
       initialMap[id] = '';
     });
     setCustomRupeesMap(initialMap);
-  }, [selectedTrip, user.id, editingExpense]);
+  }, [isOpen, selectedTrip?.id, user?.id, editingExpense]);
 
   const handleCurrencyChange = (nextCurr) => {
     setCurrency(nextCurr);
@@ -144,11 +157,15 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
 
   const fillEqualIntoCustom = () => {
     if (!selectedTrip || totalPaise <= 0) return;
-    const eq = calculateEqualSplit(
-      totalPaise,
-      selectedTrip.members.map((m) => m.id)
-    );
+    const targetIds =
+      selectedMemberIds.length > 0
+        ? selectedMemberIds
+        : selectedTrip.members.map((m) => m.id);
+    const eq = calculateEqualSplit(totalPaise, targetIds);
     const nextMap = {};
+    selectedTrip.members.forEach((m) => {
+      nextMap[m.id] = '0';
+    });
     eq.forEach((s) => {
       nextMap[s.memberId] = paiseToRupeesString(s.amountPaise);
     });
@@ -158,8 +175,15 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
   const handleReceiptUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setScanningReceipt(true);
     setError('');
+    setOcrNotice('');
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Receipt image must be 5 MB or smaller.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    setScanningReceipt(true);
     try {
       const parsed = await expenseApi.parseReceipt(file);
       if (parsed.extractedTitle) setTitle(parsed.extractedTitle);
@@ -171,7 +195,15 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
       if (parsed.extractedAmountMajor) {
         setAmountInput(String(parsed.extractedAmountMajor));
       }
-      showToast(`Receipt scanned (${parsed.confidence || 0}% OCR confidence)`);
+      const conf = parsed.confidence || 0;
+      if (conf < 65 || !parsed.extractedAmountMajor) {
+        setOcrNotice(
+          `Scanned with ${conf}% confidence. Please double-check the extracted title, amount, and currency before saving.`
+        );
+      } else {
+        setOcrNotice(`Receipt scanned (${conf}% confidence). Review details below before saving.`);
+      }
+      showToast(`Receipt scanned (${conf}% OCR confidence)`);
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not scan receipt image.'));
     } finally {
@@ -293,7 +325,7 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
               borderRadius: 'var(--radius-xl)',
               padding: 26,
               boxShadow: 'var(--shadow-float)',
-              border: '3px solid #FFFFFF',
+              border: '1px solid var(--border-medium)',
             }}
           >
             {/* Header + Scan Receipt Trigger */}
@@ -370,6 +402,22 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
             </div>
 
             <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 15 }}>
+              {ocrNotice && (
+                <div
+                  role="status"
+                  style={{
+                    background: 'var(--accent-gold-soft)',
+                    border: '1px solid rgba(244, 193, 109, 0.35)',
+                    color: 'var(--ink-primary)',
+                    padding: '9px 13px',
+                    borderRadius: 12,
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  {ocrNotice}
+                </div>
+              )}
               {selectedTrip && Number(selectedTrip.budgetPaise || 0) > 0 && (() => {
                 const tripComp = computedByTrip?.[selectedTrip.id];
                 const spentBefore = tripComp?.totalSpentPaise || 0;

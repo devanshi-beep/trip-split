@@ -113,6 +113,7 @@ export const env = {
   EMAIL_FROM_NAME: (process.env.EMAIL_FROM_NAME || 'Trip Split').trim(),
   RESEND_API_KEY: (process.env.RESEND_API_KEY || '').trim(),
   EMAIL_WEBHOOK_URL: (process.env.EMAIL_WEBHOOK_URL || '').trim(),
+  EMAIL_WEBHOOK_SECRET: (process.env.EMAIL_WEBHOOK_SECRET || '').trim(),
   EMAIL_FROM: (process.env.EMAIL_FROM || '').trim(),
   AI_PROVIDER: (process.env.AI_PROVIDER || 'groq').trim().toLowerCase(),
   GROQ_API_KEY: (process.env.GROQ_API_KEY || '').trim(),

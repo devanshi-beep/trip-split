@@ -379,4 +379,86 @@ describe('Authentication, Bcrypt, JWT Cookies & User Profile APIs', () => {
       }
     }
   });
+
+  it('delivers branded reset email to any registered email via free Google Apps Script HTTPS webhook and detects HTML/error responses', async () => {
+    await request(app).post('/api/auth/register').send({
+      name: 'Neha Sharma',
+      email: 'neha.anyone@yahoo.com',
+      upiId: 'neha@oksbi',
+      password: 'initialPassword123',
+    });
+
+    const prevEnv = {
+      NODE_ENV: process.env.NODE_ENV,
+      CLIENT_URL: process.env.CLIENT_URL,
+      EMAIL_WEBHOOK_URL: process.env.EMAIL_WEBHOOK_URL,
+      EMAIL_WEBHOOK_SECRET: process.env.EMAIL_WEBHOOK_SECRET,
+      RESEND_API_KEY: process.env.RESEND_API_KEY,
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_USER: process.env.SMTP_USER,
+      SMTP_PASS: process.env.SMTP_PASS,
+    };
+
+    process.env.NODE_ENV = 'production';
+    process.env.CLIENT_URL = 'https://trip-split-three-gamma.vercel.app';
+    process.env.EMAIL_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycb_test_deploy/exec';
+    process.env.EMAIL_WEBHOOK_SECRET = 'super_secret_webhook_token_123';
+    delete process.env.RESEND_API_KEY;
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ status: 'success', ok: true }),
+    });
+
+    try {
+      const okRes = await request(app).post('/api/auth/forgot-password').send({
+        email: 'neha.anyone@yahoo.com',
+      });
+      expect(okRes.status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      const [calledUrl, calledInit] = fetchSpy.mock.calls[0];
+      expect(calledUrl).toBe('https://script.google.com/macros/s/AKfycb_test_deploy/exec');
+      expect(calledInit.redirect).toBe('follow');
+      const sentPayload = JSON.parse(calledInit.body);
+      expect(sentPayload.secret).toBe('super_secret_webhook_token_123');
+      expect(sentPayload.to).toBe('neha.anyone@yahoo.com');
+      expect(sentPayload.subject).toBe('Reset Your Trip Split Password');
+      expect(sentPayload.html).toContain('https://trip-split-three-gamma.vercel.app/reset-password/');
+
+      // If Apps Script was deployed privately (returns HTML Google Sign-In page), fail clearly with 502
+      fetchSpy.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => '<!doctype html><html><body>Sign in - Google Accounts</body></html>',
+      });
+      const htmlRes = await request(app).post('/api/auth/forgot-password').send({
+        email: 'neha.anyone@yahoo.com',
+      });
+      expect(htmlRes.status).toBe(502);
+      expect(htmlRes.body.error.code).toBe('EMAIL_DELIVERY_FAILED');
+
+      // If Apps Script returns { ok: false }, fail with 502
+      fetchSpy.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ status: 'error', ok: false, message: 'Unauthorized webhook secret' }),
+      });
+      const jsonErrRes = await request(app).post('/api/auth/forgot-password').send({
+        email: 'neha.anyone@yahoo.com',
+      });
+      expect(jsonErrRes.status).toBe(502);
+      expect(jsonErrRes.body.error.code).toBe('EMAIL_DELIVERY_FAILED');
+    } finally {
+      fetchSpy.mockRestore();
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
 });

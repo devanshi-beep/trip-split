@@ -44,6 +44,7 @@ export function resolveMailConfig() {
 
   const resendApiKey = readEnvStr('RESEND_API_KEY');
   const emailWebhookUrl = readEnvStr('EMAIL_WEBHOOK_URL');
+  const emailWebhookSecret = readEnvStr('EMAIL_WEBHOOK_SECRET');
   const emailFrom = readEnvStr('EMAIL_FROM');
 
   return {
@@ -56,6 +57,7 @@ export function resolveMailConfig() {
     emailFromName,
     resendApiKey,
     emailWebhookUrl,
+    emailWebhookSecret,
     emailFrom,
   };
 }
@@ -216,10 +218,16 @@ function createSmtpTransport(cfg) {
 
 export async function verifyEmailTransport() {
   const cfg = resolveMailConfig();
+  if (cfg.emailWebhookUrl) {
+    return {
+      configured: true,
+      transport: 'webhook',
+    };
+  }
   if (!isSmtpConfigured(cfg)) {
     return {
-      configured: Boolean(cfg.resendApiKey || cfg.emailWebhookUrl),
-      transport: cfg.resendApiKey ? 'resend' : cfg.emailWebhookUrl ? 'webhook' : 'none',
+      configured: Boolean(cfg.resendApiKey),
+      transport: cfg.resendApiKey ? 'resend' : 'none',
     };
   }
   const transporter = createSmtpTransport(cfg);
@@ -232,9 +240,79 @@ export async function verifyEmailTransport() {
   };
 }
 
+async function sendViaWebhook(cfg, { to, subject, text, html, resetUrl }) {
+  let resp;
+  try {
+    resp = await fetch(cfg.emailWebhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      // Google Apps Script Web Apps respond with a 302 redirect to script.googleusercontent.com
+      redirect: 'follow',
+      body: JSON.stringify({
+        secret: cfg.emailWebhookSecret || undefined,
+        to,
+        fromName: cfg.emailFromName || 'Trip Split',
+        subject,
+        text,
+        html,
+        resetUrl,
+      }),
+    });
+  } catch (err) {
+    console.error('[MAIL] Email webhook network error:', err?.message || 'Unknown error');
+    throw new ApiError(
+      502,
+      'Unable to deliver password reset email right now. Please try again later.',
+      { code: 'EMAIL_DELIVERY_FAILED' }
+    );
+  }
+
+  const rawBody = await resp.text().catch(() => '');
+  const trimmedBody = rawBody.trim();
+
+  if (!resp.ok) {
+    console.error('[MAIL] Email webhook rejected email:', resp.status);
+    throw new ApiError(
+      502,
+      'Unable to deliver password reset email right now. Please try again later.',
+      { code: 'EMAIL_DELIVERY_FAILED' }
+    );
+  }
+
+  if (/^<!doctype|^<html/i.test(trimmedBody)) {
+    console.error(
+      '[MAIL] Email webhook returned an HTML login/error page instead of JSON. If using Google Apps Script, deploy with "Who has access: Anyone" and copy the /exec URL.'
+    );
+    throw new ApiError(
+      502,
+      'Unable to deliver password reset email right now. Please try again later.',
+      { code: 'EMAIL_DELIVERY_FAILED' }
+    );
+  }
+
+  if (trimmedBody.startsWith('{')) {
+    let parsed = null;
+    try {
+      parsed = JSON.parse(trimmedBody);
+    } catch {
+      parsed = null;
+    }
+    if (parsed && (parsed.ok === false || parsed.status === 'error')) {
+      console.error('[MAIL] Email webhook reported failure:', parsed.message || 'Unknown error');
+      throw new ApiError(
+        502,
+        'Unable to deliver password reset email right now. Please try again later.',
+        { code: 'EMAIL_DELIVERY_FAILED' }
+      );
+    }
+  }
+
+  return true;
+}
+
 /**
- * Sends a transactional password-reset email via SMTP (preferred), Resend API, or webhook.
- * Never simulates email delivery in production or exposes credentials/tokens in logs.
+ * Sends a transactional password-reset email via HTTPS webhook (e.g. free Google Apps Script),
+ * SMTP, or Resend API. Never simulates email delivery in production or exposes secrets/tokens.
  */
 export async function sendPasswordResetEmail({ to, name, resetUrl, expiresMinutes = 30 }) {
   const cfg = resolveMailConfig();
@@ -247,6 +325,11 @@ export async function sendPasswordResetEmail({ to, name, resetUrl, expiresMinute
   if (customMailSenderForTesting) {
     await customMailSenderForTesting({ to, subject, text, html, resetUrl });
     return true;
+  }
+
+  // Prefer HTTPS webhook (Port 443) when set so Render Free Tier (blocked SMTP ports) works reliably
+  if (cfg.emailWebhookUrl) {
+    return sendViaWebhook(cfg, { to, subject, text, html, resetUrl });
   }
 
   if (isSmtpConfigured(cfg)) {
@@ -324,23 +407,6 @@ export async function sendPasswordResetEmail({ to, name, resetUrl, expiresMinute
           '[MAIL] Hint: Resend sandbox onboarding@resend.dev only delivers to the Resend account owner email. Configure SMTP_HOST/SMTP_USER/SMTP_PASS (e.g., Gmail App Password) to send reset links to all users.'
         );
       }
-      throw new ApiError(
-        502,
-        'Unable to deliver password reset email right now. Please try again later.',
-        { code: 'EMAIL_DELIVERY_FAILED' }
-      );
-    }
-    return true;
-  }
-
-  if (cfg.emailWebhookUrl) {
-    const resp = await fetch(cfg.emailWebhookUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to, subject, text, html, resetUrl }),
-    });
-    if (!resp.ok) {
-      console.error('[MAIL] Email webhook rejected email:', resp.status);
       throw new ApiError(
         502,
         'Unable to deliver password reset email right now. Please try again later.',

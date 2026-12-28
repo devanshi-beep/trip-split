@@ -130,7 +130,7 @@ describe('TripMate AI Frontend Integration', () => {
     aiApi.getConversation.mockResolvedValue({
       tripId: 't1',
       tripTitle: 'Coorg Coffee Trail',
-      aiStatus: { provider: 'groq', model: 'llama-3.3-70b-versatile', configured: true },
+      aiStatus: { provider: 'groq', model: 'openai/gpt-oss-20b', configured: true },
       messages: [],
       lastSummary: null,
     });
@@ -166,14 +166,14 @@ describe('TripMate AI Frontend Integration', () => {
       })
       .mockResolvedValueOnce({
         provider: 'groq',
-        model: 'llama-3.3-70b-versatile',
+        model: 'openai/gpt-oss-20b',
         messages: [
           { id: 'm1', role: 'user', content: 'Who owes me money?' },
           {
             id: 'm2',
             role: 'assistant',
             content: 'Diya Nair owes you ₹3,000 across 1 expense.',
-            meta: { provider: 'groq', model: 'llama-3.3-70b-versatile' },
+            meta: { provider: 'groq', model: 'openai/gpt-oss-20b' },
           },
         ],
       });

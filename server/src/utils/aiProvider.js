@@ -4,7 +4,7 @@ import { ApiError } from './ApiError.js';
 export const SUPPORTED_AI_PROVIDERS = ['groq', 'gemini', 'ollama'];
 
 const DEFAULT_TIMEOUT_MS = 15000;
-const MAX_COMPLETION_TOKENS = 900;
+const MAX_COMPLETION_TOKENS = 1500;
 
 /**
  * Resolves AI provider config dynamically from environment variables
@@ -21,7 +21,7 @@ export function resolveAiConfig(override = {}) {
     override.groqApiKey ?? process.env.GROQ_API_KEY ?? env.GROQ_API_KEY ?? ''
   ).trim();
   const groqModel = String(
-    override.groqModel ?? process.env.GROQ_MODEL ?? env.GROQ_MODEL ?? 'llama-3.3-70b-versatile'
+    override.groqModel ?? process.env.GROQ_MODEL ?? env.GROQ_MODEL ?? 'openai/gpt-oss-20b'
   ).trim();
 
   const geminiApiKey = String(
@@ -139,7 +139,13 @@ function buildProviderHttpError(provider, status, bodyText = '', retryAfterHeade
     );
   }
 
-  if (status === 404 || lowered.includes('model') && lowered.includes('not found')) {
+  if (
+    status === 404 ||
+    (lowered.includes('model') &&
+      (lowered.includes('not found') ||
+        lowered.includes('decommissioned') ||
+        lowered.includes('does not exist')))
+  ) {
     return new ApiError(
       502,
       `Configured AI model for "${provider}" is unavailable. Update your model env variable to an active free-tier model.`,
@@ -166,6 +172,7 @@ async function performJsonFetch(url, options, { provider, timeoutMs, fetchImpl =
 
     if (!response.ok) {
       const errText = await response.text().catch(() => '');
+      console.warn(`[AI] ${provider} returned HTTP ${response.status}:`, errText.slice(0, 220));
       const retryAfter = response.headers?.get?.('retry-after') || null;
       throw buildProviderHttpError(provider, response.status, errText, retryAfter);
     }
@@ -211,11 +218,15 @@ async function callGroq(cfg, { systemPrompt, messages, jsonMode, temperature, ma
     })),
   ];
 
+  const isReasoningModel = /gpt-oss|qwen/i.test(cfg.groqModel);
   const body = {
     model: cfg.groqModel,
     messages: chatMessages,
     temperature,
-    max_tokens: maxTokens,
+    max_completion_tokens: isReasoningModel ? Math.max(maxTokens, 750) : maxTokens,
+    ...(isReasoningModel && /gpt-oss/i.test(cfg.groqModel)
+      ? { reasoning_effort: 'low' }
+      : {}),
     ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
   };
 

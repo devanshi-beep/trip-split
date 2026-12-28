@@ -72,7 +72,7 @@ describe('TripMate AI — Provider Abstraction, Security, Grounding & Features',
 
     process.env.AI_PROVIDER = 'groq';
     process.env.GROQ_API_KEY = 'gsk_test_free_key_only';
-    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
+    process.env.GROQ_MODEL = 'openai/gpt-oss-20b';
     delete process.env.GEMINI_API_KEY;
 
     aarav = await registerAgent({
@@ -137,7 +137,7 @@ describe('TripMate AI — Provider Abstraction, Security, Grounding & Features',
     const res = await aarav.agent.get('/api/ai/status');
     expect(res.status).toBe(200);
     expect(res.body.data.provider).toBe('groq');
-    expect(res.body.data.model).toBe('llama-3.3-70b-versatile');
+    expect(res.body.data.model).toBe('openai/gpt-oss-20b');
     expect(res.body.data.configured).toBe(true);
     expect(res.body.data.freeTierOnly).toBe(true);
     expect(JSON.stringify(res.body)).not.toContain('gsk_test_free_key_only');

@@ -713,11 +713,11 @@ export function TripMateAiPage() {
                     </div>
                   )}
                 </div>
-              ) : (
+              ) : insightsData?.aiError ? null : (
                 <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
                   {loadingContext
                     ? 'Analyzing your spending patterns...'
-                    : 'Click Refresh once an AI provider key is configured to view AI spending commentary.'}
+                    : 'Click Refresh to generate live AI spending commentary.'}
                 </p>
               )}
             </div>

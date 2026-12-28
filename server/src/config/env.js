@@ -108,7 +108,7 @@ export const env = {
   EMAIL_FROM: (process.env.EMAIL_FROM || '').trim(),
   AI_PROVIDER: (process.env.AI_PROVIDER || 'groq').trim().toLowerCase(),
   GROQ_API_KEY: (process.env.GROQ_API_KEY || '').trim(),
-  GROQ_MODEL: (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim(),
+  GROQ_MODEL: (process.env.GROQ_MODEL || 'openai/gpt-oss-20b').trim(),
   GEMINI_API_KEY: (process.env.GEMINI_API_KEY || '').trim(),
   GEMINI_MODEL: (process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite').trim(),
   OLLAMA_BASE_URL: (process.env.OLLAMA_BASE_URL || 'http://localhost:11434').trim(),

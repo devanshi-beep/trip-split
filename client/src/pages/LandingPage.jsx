@@ -217,7 +217,7 @@ export function LandingPage() {
           minHeight: '100vh',
           display: 'flex',
           alignItems: 'center',
-          padding: '116px 20px 72px',
+          padding: 'clamp(92px, 12vw, 116px) clamp(14px, 4vw, 20px) clamp(48px, 8vw, 72px)',
           overflow: 'hidden',
           background: '#091120',
         }}
@@ -262,8 +262,8 @@ export function LandingPage() {
             width: '100%',
             margin: '0 auto',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
-            gap: 36,
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))',
+            gap: 'clamp(22px, 4vw, 36px)',
             alignItems: 'center',
           }}
         >
@@ -294,7 +294,7 @@ export function LandingPage() {
             <h1
               className="editorial-heading"
               style={{
-                fontSize: 'clamp(2.6rem, 5vw, 4.2rem)',
+                fontSize: 'clamp(2.15rem, 5vw, 4.2rem)',
                 color: '#FFFFFF',
                 lineHeight: 1.08,
               }}

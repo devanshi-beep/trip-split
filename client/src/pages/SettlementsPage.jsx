@@ -264,7 +264,7 @@ export function SettlementsPage({ deviceOverride, onMobileUpiLaunch } = {}) {
               <select
                 aria-label="Filter settlements by trip"
                 className="ts-select"
-                style={{ width: 'auto', minWidth: 160, borderRadius: 9999 }}
+                style={{ width: 'auto', flex: '1 1 150px', minWidth: 0, maxWidth: '100%', borderRadius: 9999 }}
                 value={selectedTripId}
                 onChange={(e) => setSelectedTripId(e.target.value)}
               >
@@ -309,7 +309,7 @@ export function SettlementsPage({ deviceOverride, onMobileUpiLaunch } = {}) {
           </div>
 
           {/* Net Receive vs Owe KPI Strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 14 }}>
             <div style={{ background: 'var(--surface-white)', borderRadius: 'var(--radius-lg)', padding: '14px 18px', border: '1px solid var(--border-subtle)', boxShadow: 'var(--shadow-soft)' }}>
               <div style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
                 You Are Owed (Across Trips)

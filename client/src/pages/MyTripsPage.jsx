@@ -148,7 +148,7 @@ export function MyTripsPage() {
                 <h2 className="editorial-heading" style={{ fontSize: '1.35rem', fontWeight: 700 }}>
                   Create a New Trip Ledger
                 </h2>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 12 }}>
                   <div>
                     <label className="ts-label" htmlFor="trip-title-input">
                       Trip Title
@@ -360,7 +360,7 @@ export function MyTripsPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))',
                 gap: 20,
               }}
             >

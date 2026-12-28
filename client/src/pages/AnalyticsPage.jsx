@@ -189,7 +189,7 @@ export function AnalyticsPage() {
           <select
             aria-label="Filter analytics by trip"
             className="ts-select"
-            style={{ width: 'auto', minWidth: 170, borderRadius: 9999, padding: '8px 14px' }}
+            style={{ width: 'auto', flex: '1 1 150px', minWidth: 0, maxWidth: '100%', borderRadius: 9999, padding: '8px 14px' }}
             value={selectedTripId}
             onChange={(e) => setSelectedTripId(e.target.value)}
           >
@@ -237,7 +237,7 @@ export function AnalyticsPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
               gap: 20,
             }}
           >
@@ -425,7 +425,7 @@ export function AnalyticsPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
               gap: 20,
             }}
           >
@@ -571,7 +571,7 @@ export function AnalyticsPage() {
               padding: 22,
               boxShadow: 'var(--shadow-soft)',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
               gap: 16,
             }}
           >

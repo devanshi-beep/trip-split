@@ -38,16 +38,10 @@ export function ExpenseTimelineRow({
   const payer = memberMap.get(expense.paidBy);
 
   return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: '82px 1fr',
-        gap: 12,
-        alignItems: 'start',
-      }}
-    >
+    <div className="ts-expense-row">
       {/* Left Time / Date Pill */}
       <div
+        className="ts-expense-date-pill"
         style={{
           background: 'var(--surface-tint)',
           border: '1px solid var(--border-subtle)',
@@ -64,25 +58,19 @@ export function ExpenseTimelineRow({
         </div>
       </div>
 
-      {/* Right White Expense Card */}
+      {/* Right Expense Card */}
       <div
         style={{
           background: 'var(--surface-white)',
           borderRadius: 'var(--radius-md)',
-          padding: '13px 16px',
+          padding: '13px 14px',
           boxShadow: '0 6px 18px rgba(20, 41, 38, 0.05)',
           border: '1px solid var(--border-subtle)',
+          minWidth: 0,
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+        <div className="ts-expense-card-top">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: '1 1 180px' }}>
             <span
               style={{
                 width: 38,
@@ -136,7 +124,7 @@ export function ExpenseTimelineRow({
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, marginLeft: 'auto' }}>
             <span
               className="tabular-nums"
               style={{

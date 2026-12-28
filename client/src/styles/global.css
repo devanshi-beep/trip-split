@@ -11,6 +11,8 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
   font-family: var(--font-sans);
@@ -110,6 +112,9 @@ button {
 .app-container {
   display: flex;
   min-height: 100vh;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   background:
     radial-gradient(circle at 88% 6%, rgba(37, 99, 235, 0.24) 0%, transparent 40%),
     radial-gradient(circle at 14% 90%, rgba(240, 138, 85, 0.11) 0%, transparent 38%),
@@ -127,6 +132,7 @@ button {
   position: sticky;
   top: 0;
   height: 100vh;
+  overflow-y: auto;
   background: rgba(13, 22, 38, 0.86);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -136,15 +142,59 @@ button {
 .app-main {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   padding: 20px 32px 48px;
+}
+
+.app-topbar {
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.app-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.app-topbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 100%;
 }
 
 .app-content {
   width: 100%;
   max-width: 1180px;
   margin: 0 auto;
+  min-width: 0;
+}
+
+.ts-expense-row {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.ts-expense-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 /* Mobile Floating Bottom Nav (hidden on desktop) */
@@ -280,6 +330,9 @@ select:focus-visible {
     left: 0;
     top: 0;
     bottom: 0;
+    width: min(84vw, 292px);
+    height: 100dvh;
+    overflow-y: auto;
     z-index: 60;
     background: var(--surface-soft);
     box-shadow: var(--shadow-float);
@@ -287,10 +340,16 @@ select:focus-visible {
 
   .mobile-menu-btn {
     display: inline-flex;
+    flex-shrink: 0;
   }
 
   .app-main {
-    padding: 16px 16px 104px;
+    padding: 14px 14px calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-topbar {
+    margin-bottom: 18px;
+    gap: 12px;
   }
 
   .mobile-bottom-nav {
@@ -298,23 +357,55 @@ select:focus-visible {
     align-items: center;
     justify-content: space-around;
     position: fixed;
-    left: 16px;
-    right: 16px;
-    bottom: 14px;
+    left: 10px;
+    right: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom, 0px));
     z-index: 45;
-    background: rgba(18, 29, 46, 0.92);
+    background: rgba(18, 29, 46, 0.94);
     backdrop-filter: blur(16px);
     border: 1px solid var(--border-subtle);
-    border-radius: 24px;
-    padding: 8px 10px;
+    border-radius: 22px;
+    padding: 6px 8px;
     box-shadow: var(--shadow-float);
   }
 
   .ts-toast {
     bottom: 84px !important;
-    right: 16px !important;
-    left: 16px !important;
+    right: 14px !important;
+    left: 14px !important;
     text-align: center;
+  }
+}
+
+@media (max-width: 680px) {
+  .ts-notification-popover {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: 70px;
+    width: auto;
+    max-width: none;
+    max-height: 74vh;
+  }
+
+  .app-topbar-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 560px) {
+  .ts-expense-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .ts-expense-date-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px !important;
+    text-align: left !important;
   }
 }
 
@@ -472,6 +563,9 @@ select:focus-visible {
     display: none !important;
   }
   .landing-header {
+    top: 10px !important;
+    left: 10px !important;
+    right: 10px !important;
     padding: 8px 12px !important;
     gap: 8px !important;
   }

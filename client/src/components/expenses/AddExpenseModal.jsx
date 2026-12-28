@@ -416,7 +416,7 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
               overflowY: 'auto',
               background: 'var(--surface-soft)',
               borderRadius: 'var(--radius-xl)',
-              padding: 26,
+              padding: 'clamp(16px, 3.5vw, 26px)',
               boxShadow: 'var(--shadow-float)',
               border: '1px solid var(--border-medium)',
             }}
@@ -545,7 +545,7 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
               })()}
 
               {/* Trip & Paid By */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 12 }}>
                 <div>
                   <label className="ts-label" htmlFor="expense-trip">
                     Trip
@@ -621,7 +621,7 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
               </div>
 
               {/* Currency, Amount & Date */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: 12 }}>
                 <div>
                   <label className="ts-label" htmlFor="expense-currency">
                     Currency
@@ -704,7 +704,7 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
                     borderRadius: 'var(--radius-md)',
                     padding: '12px 14px',
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))',
                     gap: 10,
                     alignItems: 'center',
                   }}
@@ -764,7 +764,7 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
                   gap: 12,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.9rem' }}>
                     <Users size={16} />
                     Split Method (in ₹ INR)

@@ -154,7 +154,7 @@ export function AuthPage({ mode = 'login' }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 20,
+        padding: 'clamp(12px, 3vw, 20px)',
       }}
     >
       <motion.div
@@ -169,15 +169,15 @@ export function AuthPage({ mode = 'login' }) {
           boxShadow: 'var(--shadow-float)',
           overflow: 'hidden',
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
         }}
       >
         {/* Left Scenic Travel Photography Panel */}
         <div
           style={{
             position: 'relative',
-            minHeight: 360,
-            padding: 28,
+            minHeight: 'clamp(210px, 34vw, 360px)',
+            padding: 'clamp(18px, 3.2vw, 28px)',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
@@ -277,7 +277,7 @@ export function AuthPage({ mode = 'login' }) {
         </div>
 
         {/* Right Form Panel */}
-        <div style={{ padding: '34px 30px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+        <div style={{ padding: 'clamp(22px, 4vw, 34px) clamp(18px, 4vw, 30px)', display: 'flex', flexDirection: 'column', justifyContent: 'center', minWidth: 0 }}>
           <div style={{ marginBottom: 22 }}>
             <h1 className="editorial-heading" style={{ fontSize: '1.9rem' }}>
               {isForgot

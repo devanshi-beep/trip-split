@@ -189,11 +189,11 @@ export function ExpensesPage() {
                 />
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: '1 1 280px', maxWidth: '100%' }}>
                 <select
                   aria-label="Filter by trip"
                   className="ts-select"
-                  style={{ width: 'auto', minWidth: 165, borderRadius: 9999 }}
+                  style={{ width: 'auto', flex: '1 1 150px', minWidth: 0, borderRadius: 9999 }}
                   value={selectedTripId}
                   onChange={(e) => setSelectedTripId(e.target.value)}
                 >
@@ -208,7 +208,7 @@ export function ExpensesPage() {
                 <select
                   aria-label="Filter by payer"
                   className="ts-select"
-                  style={{ width: 'auto', minWidth: 140, borderRadius: 9999 }}
+                  style={{ width: 'auto', flex: '1 1 135px', minWidth: 0, borderRadius: 9999 }}
                   value={selectedPayerId}
                   onChange={(e) => setSelectedPayerId(e.target.value)}
                 >
@@ -223,7 +223,7 @@ export function ExpensesPage() {
                 <select
                   aria-label="Filter by split mode"
                   className="ts-select"
-                  style={{ width: 'auto', minWidth: 130, borderRadius: 9999 }}
+                  style={{ width: 'auto', flex: '1 1 125px', minWidth: 0, borderRadius: 9999 }}
                   value={selectedSplitMode}
                   onChange={(e) => setSelectedSplitMode(e.target.value)}
                 >
@@ -235,7 +235,7 @@ export function ExpensesPage() {
                 <select
                   aria-label="Sort expenses"
                   className="ts-select"
-                  style={{ width: 'auto', minWidth: 155, borderRadius: 9999 }}
+                  style={{ width: 'auto', flex: '1 1 140px', minWidth: 0, borderRadius: 9999 }}
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
                 >
@@ -288,7 +288,7 @@ export function ExpensesPage() {
                   borderTop: '1px solid var(--border-subtle)',
                 }}
               >
-                <div style={{ position: 'relative', flex: '1 1 260px' }}>
+                <div style={{ position: 'relative', flex: '1 1 min(100%, 240px)', minWidth: 0 }}>
                   <Bot
                     size={15}
                     style={{

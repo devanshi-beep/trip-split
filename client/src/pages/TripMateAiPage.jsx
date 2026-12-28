@@ -328,7 +328,8 @@ export function TripMateAiPage() {
               boxShadow: 'var(--shadow-card)',
               display: 'grid',
               gridTemplateRows: 'auto 1fr auto',
-              minHeight: 560,
+              minHeight: 'clamp(420px, 60vh, 560px)',
+              minWidth: 0,
               overflow: 'hidden',
             }}
           >
@@ -370,13 +371,13 @@ export function TripMateAiPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', maxWidth: '100%' }}>
                 <select
                   aria-label="Select trip for TripMate AI"
                   className="ts-select"
                   value={activeTrip.id}
                   onChange={(e) => handleTripSelect(e.target.value)}
-                  style={{ width: 'auto', minWidth: 185, borderRadius: 9999 }}
+                  style={{ width: 'auto', flex: '1 1 160px', minWidth: 0, maxWidth: '100%', borderRadius: 9999 }}
                 >
                   {trips.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -750,7 +751,7 @@ export function TripMateAiPage() {
                   Open Trip →
                 </Link>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 130px), 1fr))', gap: 10 }}>
                 <div style={{ background: 'var(--surface-white)', borderRadius: 14, padding: 12 }}>
                   <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>Total Spent</div>
                   <div className="tabular-nums" style={{ fontWeight: 800, fontSize: '1.05rem', marginTop: 2 }}>

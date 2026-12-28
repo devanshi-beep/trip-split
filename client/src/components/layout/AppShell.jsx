@@ -337,19 +337,8 @@ export function AppShell({
 
       {/* Main Content Canvas */}
       <div className="app-main">
-        <header
-          style={{
-            maxWidth: 1180,
-            width: '100%',
-            margin: '0 auto 24px',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 14,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <header className="app-topbar">
+          <div className="app-topbar-left">
             <button
               type="button"
               className="squircle-btn mobile-menu-btn"
@@ -359,23 +348,23 @@ export function AppShell({
               <Menu size={18} />
             </button>
 
-            <div>
+            <div style={{ minWidth: 0 }}>
               {typeof title === 'string' ? (
-                <h1 className="editorial-heading" style={{ fontSize: 'clamp(1.55rem, 2.5vw, 2.1rem)' }}>
+                <h1 className="editorial-heading" style={{ fontSize: 'clamp(1.45rem, 2.5vw, 2.1rem)' }}>
                   {title}
                 </h1>
               ) : (
                 title
               )}
               {subtitle && (
-                <p style={{ margin: '4px 0 0', fontSize: '0.9rem', color: 'var(--ink-secondary)' }}>
+                <p style={{ margin: '4px 0 0', fontSize: '0.88rem', color: 'var(--ink-secondary)' }}>
                   {subtitle}
                 </p>
               )}
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div className="app-topbar-actions">
             {showStatePreview && (isPreviewMode || import.meta.env.DEV) && (
               <ViewStateBar viewState={viewState} onChange={setViewState} />
             )}

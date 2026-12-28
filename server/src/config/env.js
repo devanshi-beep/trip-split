@@ -90,6 +90,7 @@ export const env = {
     process.env.MONGODB_URI ||
     (NODE_ENV === 'production' ? '' : 'mongodb://127.0.0.1:27017/tripsplit'),
   CLIENT_ORIGIN: corsConfig.primaryClientOrigin,
+  CLIENT_URL: corsConfig.primaryClientOrigin,
   ALLOWED_ORIGINS: corsConfig.allowedOrigins,
   JWT_SECRET:
     process.env.JWT_SECRET ||
@@ -103,6 +104,13 @@ export const env = {
     (NODE_ENV === 'production'
       ? ''
       : 'tripsplit_fallback_dev_invite_hmac_secret_please_override_in_env'),
+  SMTP_HOST: (process.env.SMTP_HOST || '').trim(),
+  SMTP_PORT: Number(process.env.SMTP_PORT) || 587,
+  SMTP_SECURE: (process.env.SMTP_SECURE || '').trim().toLowerCase(),
+  SMTP_USER: (process.env.SMTP_USER || '').trim(),
+  SMTP_PASS: (process.env.SMTP_PASS || '').trim(),
+  SMTP_FROM: (process.env.SMTP_FROM || '').trim(),
+  EMAIL_FROM_NAME: (process.env.EMAIL_FROM_NAME || 'Trip Split').trim(),
   RESEND_API_KEY: (process.env.RESEND_API_KEY || '').trim(),
   EMAIL_WEBHOOK_URL: (process.env.EMAIL_WEBHOOK_URL || '').trim(),
   EMAIL_FROM: (process.env.EMAIL_FROM || '').trim(),

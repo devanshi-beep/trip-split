@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Compass, Eye, EyeOff, Plane } from 'lucide-react';
 import { SmartImage } from '../components/ui/SmartImage';
@@ -17,8 +17,9 @@ export function AuthPage({ mode = 'login' }) {
   const isForgot = mode === 'forgot';
   const navigate = useNavigate();
   const location = useLocation();
+  const { token: paramToken } = useParams();
   const [searchParams] = useSearchParams();
-  const tokenFromUrl = searchParams.get('token') || '';
+  const tokenFromUrl = paramToken || searchParams.get('token') || '';
   const { loginUser, signupUser } = useTrips();
 
   const [name, setName] = useState('');
@@ -98,10 +99,12 @@ export function AuthPage({ mode = 'login' }) {
           token: resetToken.trim(),
           newPassword: password,
         });
-        navigate('/login', {
-          replace: true,
-          state: { resetSuccess: 'Password updated! Please sign in with your new password.' },
-        });
+        setPassword('');
+        setConfirmPassword('');
+        setForgotStep('done');
+        setNotice(
+          'Your password has been reset successfully. You can now sign in using your new password.'
+        );
       } catch (err) {
         setError(extractApiErrorMessage(err, 'Could not reset password. Please try again.'));
       } finally {
@@ -280,6 +283,8 @@ export function AuthPage({ mode = 'login' }) {
               {isForgot
                 ? forgotStep === 'request'
                   ? 'Reset Password'
+                  : forgotStep === 'done'
+                  ? 'Password Reset Complete'
                   : 'Create New Password'
                 : isSignup
                 ? 'Create Account'
@@ -339,7 +344,23 @@ export function AuthPage({ mode = 'login' }) {
               </div>
             )}
 
-            {(!isForgot || forgotStep === 'request') && (
+            {isForgot && forgotStep === 'request' && (
+              <div>
+                <label className="ts-label" htmlFor="auth-email">
+                  Email Address
+                </label>
+                <input
+                  id="auth-email"
+                  type="email"
+                  className="ts-input"
+                  placeholder="aarav@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+            )}
+
+            {!isForgot && (
               <div>
                 <label className="ts-label" htmlFor="auth-email">
                   Email Address
@@ -477,33 +498,52 @@ export function AuthPage({ mode = 'login' }) {
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              style={{
-                marginTop: 6,
-                border: 'none',
-                borderRadius: 'var(--radius-pill)',
-                padding: '13px 22px',
-                background: 'var(--btn-ink)',
-                color: '#FFFFFF',
-                fontWeight: 700,
-                fontSize: '0.94rem',
-                opacity: submitting ? 0.7 : 1,
-              }}
-            >
-              {submitting
-                ? isForgot
-                  ? 'Processing...'
-                  : 'Authenticating...'
-                : isForgot
-                ? forgotStep === 'request'
-                  ? 'Send Reset Link'
-                  : 'Save New Password'
-                : isSignup
-                ? 'Create Account & Continue'
-                : 'Sign In to Dashboard'}
-            </button>
+            {isForgot && forgotStep === 'done' ? (
+              <Link
+                to="/login"
+                style={{
+                  marginTop: 6,
+                  display: 'block',
+                  textAlign: 'center',
+                  borderRadius: 'var(--radius-pill)',
+                  padding: '13px 22px',
+                  background: 'var(--btn-ink)',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
+                  fontSize: '0.94rem',
+                }}
+              >
+                Return to Sign In
+              </Link>
+            ) : (
+              <button
+                type="submit"
+                disabled={submitting}
+                style={{
+                  marginTop: 6,
+                  border: 'none',
+                  borderRadius: 'var(--radius-pill)',
+                  padding: '13px 22px',
+                  background: 'var(--btn-ink)',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
+                  fontSize: '0.94rem',
+                  opacity: submitting ? 0.7 : 1,
+                }}
+              >
+                {submitting
+                  ? isForgot
+                    ? 'Processing...'
+                    : 'Authenticating...'
+                  : isForgot
+                  ? forgotStep === 'request'
+                    ? 'Send Reset Link'
+                    : 'Save New Password'
+                  : isSignup
+                  ? 'Create Account & Continue'
+                  : 'Sign In to Dashboard'}
+              </button>
+            )}
 
             {isSignup && (
               <p style={{ margin: '4px 0 0', fontSize: '0.76rem', color: 'var(--ink-muted)', textAlign: 'center', lineHeight: 1.5 }}>

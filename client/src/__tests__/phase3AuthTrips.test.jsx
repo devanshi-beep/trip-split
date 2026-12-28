@@ -223,12 +223,12 @@ describe('Phase 3 Frontend Auth, Protected Routes, RBAC & Invite Flows', () => {
     expect(screen.queryByRole('button', { name: /Rotate Link/i })).not.toBeInTheDocument();
   });
 
-  it('requests email reset link via Forgot Password and resets password via ?token= link', async () => {
+  it('requests email reset link via Forgot Password and resets password via /reset-password/:token link', async () => {
     const user = userEvent.setup();
     authApi.me.mockRejectedValueOnce(new Error('Unauthorized'));
     authApi.forgotPassword.mockResolvedValueOnce({
       sent: true,
-      message: 'If an account exists for that email address, a password reset link has been sent.',
+      message: 'If an account exists with this email address, a password reset link will be sent.',
     });
 
     const { unmount } = render(
@@ -247,16 +247,16 @@ describe('Phase 3 Frontend Auth, Protected Routes, RBAC & Invite Flows', () => {
     await user.click(screen.getByRole('button', { name: /Send Reset Link/i }));
 
     expect(authApi.forgotPassword).toHaveBeenCalledWith({ email: 'aarav@tripsplit.in' });
-    expect(await screen.findByRole('status')).toHaveTextContent(/password reset link has been sent/i);
+    expect(await screen.findByRole('status')).toHaveTextContent(/password reset link will be sent/i);
     unmount();
 
-    // Clicking emailed reset link opens Create New Password directly
+    // Clicking emailed /reset-password/:token link opens Create New Password directly
     authApi.me.mockRejectedValueOnce(new Error('Unauthorized'));
     authApi.resetPassword.mockResolvedValueOnce({ reset: true });
 
     render(
       <TripProvider>
-        <MemoryRouter initialEntries={['/forgot-password?token=reset-tok-1234567890abcdef']}>
+        <MemoryRouter initialEntries={['/reset-password/reset-tok-1234567890abcdef']}>
           <AppRoutes />
         </MemoryRouter>
       </TripProvider>
@@ -271,7 +271,11 @@ describe('Phase 3 Frontend Auth, Protected Routes, RBAC & Invite Flows', () => {
       token: 'reset-tok-1234567890abcdef',
       newPassword: 'newSecret999',
     });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      /Your password has been reset successfully\. You can now sign in using your new password\./i
+    );
+
+    await user.click(screen.getByRole('link', { name: /Return to Sign In/i }));
     expect(await screen.findByRole('heading', { name: /Sign In/i })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/Password updated/i);
   });
 });

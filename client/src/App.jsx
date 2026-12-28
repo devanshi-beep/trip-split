@@ -61,6 +61,7 @@ export function AppRoutes() {
         <Route path="/signup" element={<AuthPage mode="signup" />} />
         <Route path="/forgot-password" element={<AuthPage mode="forgot" />} />
         <Route path="/reset-password" element={<AuthPage mode="forgot" />} />
+        <Route path="/reset-password/:token" element={<AuthPage mode="forgot" />} />
         <Route path="/invite/:token" element={<JoinTripPage />} />
         <Route path="/privacy" element={<PrivacyPolicyPage />} />
         <Route path="/terms" element={<TermsOfServicePage />} />

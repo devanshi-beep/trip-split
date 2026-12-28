@@ -150,7 +150,23 @@ export function createApp({
     },
   });
 
+  const passwordResetLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: nodeEnv === 'test' ? 500 : 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'Too many password reset attempts. Please wait a few minutes before retrying.',
+      },
+    },
+  });
+
   app.use('/api', apiLimiter);
+  app.use('/api/auth/forgot-password', passwordResetLimiter);
+  app.use('/api/auth/reset-password', passwordResetLimiter);
   app.use('/api/auth', authLimiter);
   app.use('/api/expenses/parse-receipt', ocrLimiter);
   app.use('/api/invites', inviteLimiter);

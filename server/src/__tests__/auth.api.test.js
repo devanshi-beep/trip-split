@@ -1,9 +1,12 @@
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../config/env.js';
 import { createApp } from '../app.js';
 import { User } from '../models/User.js';
-import { setMailSenderForTesting } from '../utils/mailer.js';
+import {
+  setMailSenderForTesting,
+  setSmtpTransporterFactoryForTesting,
+} from '../utils/mailer.js';
 import {
   clearTestDatabase,
   setupTestDatabase,
@@ -135,16 +138,36 @@ describe('Authentication, Bcrypt, JWT Cookies & User Profile APIs', () => {
 
     // Without email delivery configured in test/prod, forgot-password refuses cleanly without leaking env var names or tokens
     setMailSenderForTesting(null);
-    const prevResendKey = env.RESEND_API_KEY;
-    const prevWebhookUrl = env.EMAIL_WEBHOOK_URL;
+    const prevEnvKeys = {
+      RESEND_API_KEY: env.RESEND_API_KEY,
+      EMAIL_WEBHOOK_URL: env.EMAIL_WEBHOOK_URL,
+      SMTP_HOST: env.SMTP_HOST,
+      SMTP_USER: env.SMTP_USER,
+      SMTP_PASS: env.SMTP_PASS,
+    };
+    const prevProcKeys = {
+      RESEND_API_KEY: process.env.RESEND_API_KEY,
+      EMAIL_WEBHOOK_URL: process.env.EMAIL_WEBHOOK_URL,
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_USER: process.env.SMTP_USER,
+      SMTP_PASS: process.env.SMTP_PASS,
+    };
     env.RESEND_API_KEY = '';
     env.EMAIL_WEBHOOK_URL = '';
+    env.SMTP_HOST = '';
+    env.SMTP_USER = '';
+    env.SMTP_PASS = '';
+    process.env.RESEND_API_KEY = '';
+    process.env.EMAIL_WEBHOOK_URL = '';
+    process.env.SMTP_HOST = '';
+    process.env.SMTP_USER = '';
+    process.env.SMTP_PASS = '';
     try {
       const unconfigured = await request(app).post('/api/auth/forgot-password').send({
         email: 'kabir@tripsplit.in',
       });
       expect(unconfigured.status).toBe(503);
-      expect(unconfigured.body.error.message).not.toMatch(/RESEND_API_KEY|EMAIL_WEBHOOK_URL/);
+      expect(unconfigured.body.error.message).not.toMatch(/RESEND_API_KEY|EMAIL_WEBHOOK_URL|SMTP_/);
 
       // In local development mode, logs reset link to server console only while still omitting resetToken from HTTP JSON
       const prevNodeEnv = process.env.NODE_ENV;
@@ -161,8 +184,11 @@ describe('Authentication, Bcrypt, JWT Cookies & User Profile APIs', () => {
         process.env.NODE_ENV = prevNodeEnv;
       }
     } finally {
-      env.RESEND_API_KEY = prevResendKey;
-      env.EMAIL_WEBHOOK_URL = prevWebhookUrl;
+      Object.assign(env, prevEnvKeys);
+      for (const [k, v] of Object.entries(prevProcKeys)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
     }
 
     // With email transport configured, delivers token out-of-band without returning it in HTTP JSON
@@ -183,10 +209,20 @@ describe('Authentication, Bcrypt, JWT Cookies & User Profile APIs', () => {
     });
     expect(forgotRes.status).toBe(200);
     expect(forgotRes.body.data.resetToken).toBeUndefined();
-    expect(deliveredResetUrl).toContain('token=');
+    expect(deliveredResetUrl).toContain('/reset-password/');
 
-    const parsedToken = new URL(deliveredResetUrl).searchParams.get('token');
+    const parsedToken = decodeURIComponent(
+      new URL(deliveredResetUrl).pathname.split('/').pop() || ''
+    );
     expect(parsedToken).toBeTruthy();
+
+    // Password mismatch rejected cleanly
+    const mismatchRes = await request(app).post('/api/auth/reset-password').send({
+      token: parsedToken,
+      newPassword: 'newStrongPassword456',
+      confirmPassword: 'differentPassword',
+    });
+    expect(mismatchRes.status).toBe(400);
 
     const resetRes = await request(app).post('/api/auth/reset-password').send({
       token: parsedToken,
@@ -247,5 +283,100 @@ describe('Authentication, Bcrypt, JWT Cookies & User Profile APIs', () => {
     expect(afterDel.status).toBe(401);
 
     setMailSenderForTesting(null);
+  });
+
+  it('delivers branded HTML reset email via SMTP in production, handles SMTP failures safely, and rejects expired tokens', async () => {
+    await request(app).post('/api/auth/register').send({
+      name: 'Meera Iyer',
+      email: 'meera@tripsplit.in',
+      upiId: 'meera@okhdfcbank',
+      password: 'initialPassword123',
+    });
+
+    // Invalid email rejected cleanly
+    const invalidEmail = await request(app).post('/api/auth/forgot-password').send({
+      email: 'not-an-email',
+    });
+    expect(invalidEmail.status).toBe(400);
+
+    // Configure SMTP credentials and capture outgoing email payload
+    const prevEnv = {
+      NODE_ENV: process.env.NODE_ENV,
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_PORT: process.env.SMTP_PORT,
+      SMTP_USER: process.env.SMTP_USER,
+      SMTP_PASS: process.env.SMTP_PASS,
+      CLIENT_URL: process.env.CLIENT_URL,
+    };
+
+    process.env.NODE_ENV = 'production';
+    process.env.SMTP_HOST = 'smtp.gmail.com';
+    process.env.SMTP_PORT = '587';
+    process.env.SMTP_USER = 'tripsplit.sender@gmail.com';
+    process.env.SMTP_PASS = 'abcd efgh ijkl mnop';
+    process.env.CLIENT_URL = 'https://trip-split-three-gamma.vercel.app';
+
+    let capturedMail = null;
+    setSmtpTransporterFactoryForTesting((cfg) => {
+      // Spaces stripped automatically from pasted Gmail App Password
+      expect(cfg.smtpPass).toBe('abcdefghijklmnop');
+      return {
+        sendMail: vi.fn(async (mail) => {
+          capturedMail = mail;
+          return { accepted: [mail.to], rejected: [] };
+        }),
+      };
+    });
+
+    try {
+      const smtpRes = await request(app).post('/api/auth/forgot-password').send({
+        email: 'meera@tripsplit.in',
+      });
+      expect(smtpRes.status).toBe(200);
+      expect(smtpRes.body.data.message).toMatch(/If an account exists with this email/i);
+      expect(capturedMail).toBeTruthy();
+      expect(capturedMail.to).toBe('meera@tripsplit.in');
+      expect(capturedMail.subject).toBe('Reset Your Trip Split Password');
+      expect(capturedMail.html).toContain('RESET PASSWORD');
+      expect(capturedMail.html).toContain('https://trip-split-three-gamma.vercel.app/reset-password/');
+      expect(capturedMail.html).not.toContain('localhost');
+      expect(capturedMail.text).toContain('30 minutes');
+
+      // Simulate expired reset token rejection
+      const dbUser = await User.findOne({ email: 'meera@tripsplit.in' }).select(
+        '+passwordResetTokenHash +passwordResetExpiresAt'
+      );
+      expect(dbUser.passwordResetTokenHash).toBeTruthy();
+      dbUser.passwordResetExpiresAt = new Date(Date.now() - 60000);
+      await dbUser.save();
+
+      const linkMatch = capturedMail.text.match(/https:\/\/[^\s]+\/reset-password\/([^\s]+)/);
+      expect(linkMatch).toBeTruthy();
+      const rawTokenFromMail = decodeURIComponent(linkMatch[1]);
+
+      const expiredRes = await request(app).post('/api/auth/reset-password').send({
+        token: rawTokenFromMail,
+        newPassword: 'freshPassword999',
+      });
+      expect(expiredRes.status).toBe(400);
+      expect(expiredRes.body.error.code).toBe('INVALID_RESET_TOKEN');
+
+      // Simulate SMTP authentication failure (returns 502 without leaking password or token)
+      setSmtpTransporterFactoryForTesting(() => ({
+        sendMail: vi.fn().mockRejectedValue(Object.assign(new Error('Invalid login'), { code: 'EAUTH', responseCode: 535 })),
+      }));
+      const failRes = await request(app).post('/api/auth/forgot-password').send({
+        email: 'meera@tripsplit.in',
+      });
+      expect(failRes.status).toBe(502);
+      expect(failRes.body.error.code).toBe('EMAIL_DELIVERY_FAILED');
+      expect(JSON.stringify(failRes.body)).not.toContain('abcdefghijklmnop');
+    } finally {
+      setSmtpTransporterFactoryForTesting(null);
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
   });
 });

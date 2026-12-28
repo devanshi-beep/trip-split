@@ -104,21 +104,30 @@ export const forgotPassword = asyncHandler(async (req, res) => {
   const user = await User.findOne({ email });
 
   if (user) {
-    const { rawToken, tokenHash, expiresAt } = createPasswordResetToken(15);
+    const { rawToken, tokenHash, expiresAt } = createPasswordResetToken(30);
     user.passwordResetTokenHash = tokenHash;
     user.passwordResetExpiresAt = expiresAt;
     await user.save();
 
     const requestOrigin = normalizeOrigin(req.headers.origin || '');
-    const clientOrigin = env.ALLOWED_ORIGINS.includes(requestOrigin)
+    const isProd = (process.env.NODE_ENV || env.NODE_ENV) === 'production';
+    const configuredOrigin = normalizeOrigin(
+      process.env.CLIENT_URL || process.env.CLIENT_ORIGIN || env.CLIENT_ORIGIN
+    );
+    let clientOrigin = env.ALLOWED_ORIGINS.includes(requestOrigin)
       ? requestOrigin
-      : env.CLIENT_ORIGIN;
-    const resetUrl = `${clientOrigin}/forgot-password?token=${encodeURIComponent(rawToken)}`;
+      : configuredOrigin || env.CLIENT_ORIGIN;
+
+    if (isProd && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(clientOrigin)) {
+      clientOrigin = env.CLIENT_ORIGIN;
+    }
+
+    const resetUrl = `${clientOrigin}/reset-password/${encodeURIComponent(rawToken)}`;
     await sendPasswordResetEmail({
       to: user.email,
       name: user.name,
       resetUrl,
-      expiresMinutes: 15,
+      expiresMinutes: 30,
     });
   }
 
@@ -128,7 +137,7 @@ export const forgotPassword = asyncHandler(async (req, res) => {
     data: {
       sent: true,
       message:
-        'If an account exists for that email address, a password reset link has been sent.',
+        'If an account exists with this email address, a password reset link will be sent.',
     },
   });
 });

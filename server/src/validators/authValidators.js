@@ -29,13 +29,27 @@ export const forgotPasswordSchema = z.object({
   email: z.string().trim().email('Please provide a valid email address').toLowerCase(),
 });
 
-export const resetPasswordSchema = z.object({
-  token: z.string().trim().min(16, 'Reset token is invalid or missing'),
-  newPassword: z
-    .string()
-    .min(6, 'New password must be at least 6 characters')
-    .max(128),
-});
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(16, 'Reset token is invalid or missing'),
+    newPassword: z
+      .string()
+      .min(6, 'New password must be at least 6 characters')
+      .max(128),
+    confirmPassword: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.confirmPassword !== undefined &&
+      data.confirmPassword !== data.newPassword
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['confirmPassword'],
+        message: 'Passwords do not match',
+      });
+    }
+  });
 
 export const updateProfileSchema = z
   .object({

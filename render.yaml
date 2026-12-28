@@ -15,12 +15,26 @@ services:
         sync: false
       - key: CLIENT_ORIGIN
         sync: false
+      - key: CLIENT_URL
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: INVITE_SECRET
         generateValue: true
       - key: COOKIE_NAME
         value: ts_auth_token
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: 587
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: Trip Split
       - key: RESEND_API_KEY
         sync: false
       - key: EMAIL_FROM

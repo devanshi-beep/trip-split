@@ -109,6 +109,8 @@ export async function cleanupLegacyUserIndexes(connection = mongoose.connection)
   }
 }
 
+let listenersAttached = false;
+
 export async function connectDatabase(uri = env.MONGODB_URI) {
   if (mongoose.connection.readyState === 1) {
     return mongoose.connection;
@@ -117,9 +119,21 @@ export async function connectDatabase(uri = env.MONGODB_URI) {
   const normalizedUri = validateDatabaseUri(uri);
   mongoose.set('strictQuery', true);
 
+  if (!listenersAttached) {
+    listenersAttached = true;
+    mongoose.connection.on('error', (err) => {
+      console.error('[MongoDB] Connection error:', err?.message || err);
+    });
+    mongoose.connection.on('disconnected', () => {
+      console.warn('[MongoDB] Connection disconnected; driver will attempt auto-reconnect.');
+    });
+  }
+
   const conn = await mongoose.connect(normalizedUri, {
     autoIndex: true,
+    maxPoolSize: 10,
     serverSelectionTimeoutMS: 10000,
+    socketTimeoutMS: 45000,
   });
 
   await cleanupLegacyUserIndexes(conn.connection);

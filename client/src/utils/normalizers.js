@@ -1,8 +1,32 @@
+function safeIsoDate(val, fallback = '') {
+  if (!val) return fallback;
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? fallback : d.toISOString().slice(0, 10);
+}
+
+function safeIsoTimestamp(val, fallback = '') {
+  if (!val) return fallback;
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? fallback : d.toISOString();
+}
+
+function safeTimeLabel(val, fallback = '12:00 p.m.') {
+  if (!val) return fallback;
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return fallback;
+  return d.toLocaleTimeString('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
 export function getInitials(name = '') {
   return (
-    name
+    String(name || '')
       .trim()
       .split(/\s+/)
+      .filter(Boolean)
       .map((part) => part[0])
       .join('')
       .slice(0, 2)
@@ -36,18 +60,32 @@ export function normalizeUser(rawUser) {
 }
 
 export function normalizeMember(rawMember) {
+  if (!rawMember || typeof rawMember !== 'object') {
+    return {
+      id: 'unknown-member',
+      _id: 'unknown-member',
+      name: 'Former Member',
+      email: '',
+      upiId: '',
+      upiVerified: false,
+      color: '#CBD5E1',
+      initials: 'FM',
+      role: 'member',
+      status: 'left',
+    };
+  }
   const userObj = rawMember.userId && typeof rawMember.userId === 'object' ? rawMember.userId : rawMember;
-  const id = String(userObj._id || userObj.id);
-  const name = userObj.name || 'Member';
+  const id = String(userObj?._id || userObj?.id || rawMember._id || 'unknown-member');
+  const name = userObj?.name || 'Member';
   return {
     id,
     _id: id,
     membershipId: rawMember._id ? String(rawMember._id) : undefined,
     name,
-    email: userObj.email || '',
-    upiId: userObj.upiId || '',
-    upiVerified: Boolean(userObj.upiVerified),
-    color: userObj.avatarColor || rawMember.color || '#FCEAD7',
+    email: userObj?.email || '',
+    upiId: userObj?.upiId || '',
+    upiVerified: Boolean(userObj?.upiVerified),
+    color: userObj?.avatarColor || rawMember.color || '#FCEAD7',
     initials: getInitials(name),
     role: rawMember.role || 'member',
     status: rawMember.status || 'active',
@@ -55,58 +93,63 @@ export function normalizeMember(rawMember) {
 }
 
 export function normalizeTrip(rawTripData) {
+  if (!rawTripData || typeof rawTripData !== 'object') return null;
   const tripDoc = rawTripData.trip || rawTripData;
-  const id = String(tripDoc._id || tripDoc.id);
-  const membersSource = rawTripData.members || tripDoc.members || [];
+  const id = String(tripDoc?._id || tripDoc?.id || '');
+  const membersSource = Array.isArray(rawTripData.members)
+    ? rawTripData.members
+    : Array.isArray(tripDoc?.members)
+    ? tripDoc.members
+    : [];
 
   return {
     id,
     _id: id,
-    title: tripDoc.title,
-    subtitle: tripDoc.subtitle || 'Group Travel Adventure',
-    location: tripDoc.location || '',
-    budgetPaise: Number.isInteger(tripDoc.budgetPaise) ? tripDoc.budgetPaise : 0,
-    currency: tripDoc.currency || 'INR',
-    theme: tripDoc.theme || 'mint',
-    illustration: tripDoc.illustration || 'mountains',
-    category: tripDoc.category || 'Mountains',
-    dateRange: tripDoc.dateRange || 'Upcoming Trip',
-    status: tripDoc.status || 'active',
-    rating: tripDoc.rating || '5.0',
-    inviteCode: tripDoc.inviteCode || '',
-    inviteToken: rawTripData.inviteToken ?? tripDoc.inviteToken ?? '',
-    inviteEnabled: tripDoc.inviteEnabled ?? true,
-    settlementVersion: tripDoc.settlementVersion ?? 0,
-    currentUserRole: rawTripData.currentUserRole ?? tripDoc.currentUserRole ?? 'organizer',
-    members: membersSource.map(normalizeMember),
+    title: tripDoc?.title || 'Untitled Trip',
+    subtitle: tripDoc?.subtitle || 'Group Travel Adventure',
+    location: tripDoc?.location || '',
+    budgetPaise: Number.isInteger(tripDoc?.budgetPaise) ? tripDoc.budgetPaise : 0,
+    currency: tripDoc?.currency || 'INR',
+    theme: tripDoc?.theme || 'mint',
+    illustration: tripDoc?.illustration || 'mountains',
+    category: tripDoc?.category || 'Mountains',
+    dateRange: tripDoc?.dateRange || 'Upcoming Trip',
+    status: tripDoc?.status || 'active',
+    rating: tripDoc?.rating || '5.0',
+    inviteCode: tripDoc?.inviteCode || '',
+    inviteToken: rawTripData.inviteToken ?? tripDoc?.inviteToken ?? '',
+    inviteEnabled: tripDoc?.inviteEnabled ?? true,
+    settlementVersion: tripDoc?.settlementVersion ?? 0,
+    currentUserRole: rawTripData.currentUserRole ?? tripDoc?.currentUserRole ?? 'organizer',
+    members: membersSource.filter(Boolean).map(normalizeMember),
   };
 }
 
 export function normalizeExpense(rawExpense) {
-  const id = String(rawExpense._id || rawExpense.id);
-  const tripId = String(rawExpense.tripId?._id || rawExpense.tripId);
+  if (!rawExpense || typeof rawExpense !== 'object') return null;
+  const id = String(rawExpense._id || rawExpense.id || '');
+  const tripId = String(rawExpense.tripId?._id || rawExpense.tripId || '');
   const paidByObj = rawExpense.paidBy;
-  const paidBy = String(paidByObj?._id || paidByObj);
+  const paidBy = paidByObj ? String(paidByObj?._id || paidByObj) : '';
   const createdBy = rawExpense.createdBy
     ? String(rawExpense.createdBy?._id || rawExpense.createdBy)
     : paidBy;
 
+  const todayIso = new Date().toISOString().slice(0, 10);
   const isoDate = rawExpense.expenseDate
-    ? new Date(rawExpense.expenseDate).toISOString().slice(0, 10)
-    : rawExpense.date || new Date().toISOString().slice(0, 10);
+    ? safeIsoDate(rawExpense.expenseDate, todayIso)
+    : rawExpense.date || todayIso;
 
   const timeLabel = rawExpense.expenseDate
-    ? new Date(rawExpense.expenseDate).toLocaleTimeString('en-IN', {
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true,
-      })
+    ? safeTimeLabel(rawExpense.expenseDate, '12:00 p.m.')
     : rawExpense.timeLabel || '12:00 p.m.';
 
-  const splits = (rawExpense.splits || []).map((s) => ({
-    memberId: String(s.userId?._id || s.userId || s.memberId),
-    amountPaise: s.amountPaise,
-  }));
+  const splits = (Array.isArray(rawExpense.splits) ? rawExpense.splits : [])
+    .filter(Boolean)
+    .map((s) => ({
+      memberId: String(s.userId?._id || s.userId || s.memberId || ''),
+      amountPaise: Number(s.amountPaise || 0),
+    }));
 
   return {
     id,
@@ -131,7 +174,8 @@ export function normalizeExpense(rawExpense) {
 }
 
 export function normalizeCompletedSettlement(raw) {
-  const id = String(raw._id || raw.id);
+  if (!raw || typeof raw !== 'object') return null;
+  const id = String(raw._id || raw.id || '');
   const fromObj = raw.fromUserId && typeof raw.fromUserId === 'object' ? raw.fromUserId : null;
   const toObj = raw.toUserId && typeof raw.toUserId === 'object' ? raw.toUserId : null;
   const confirmedByObj =
@@ -168,12 +212,10 @@ export function normalizeCompletedSettlement(raw) {
     submittedByName: submittedByObj?.name || '',
     verifiedByName: verifiedByObj?.name || '',
     cancelledByName: cancelledByObj?.name || '',
-    completedAt: raw.completedAt
-      ? new Date(raw.completedAt).toISOString().slice(0, 10)
-      : '',
-    dateTimeIso: primaryTs ? new Date(primaryTs).toISOString() : '',
-    createdAt: raw.createdAt ? new Date(raw.createdAt).toISOString() : '',
-    updatedAt: raw.updatedAt ? new Date(raw.updatedAt).toISOString() : '',
+    completedAt: safeIsoDate(raw.completedAt, ''),
+    dateTimeIso: safeIsoTimestamp(primaryTs, ''),
+    createdAt: safeIsoTimestamp(raw.createdAt, ''),
+    updatedAt: safeIsoTimestamp(raw.updatedAt, ''),
     auditTrail: Array.isArray(raw.auditTrail) ? raw.auditTrail : [],
   };
 }

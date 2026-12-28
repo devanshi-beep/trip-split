@@ -9,6 +9,11 @@ export function connectSocket() {
   socketInstance = io(url, {
     withCredentials: true,
     transports: ['websocket', 'polling'],
+    reconnection: true,
+    reconnectionAttempts: 10,
+    reconnectionDelay: 1500,
+    reconnectionDelayMax: 8000,
+    timeout: 20000,
   });
   return socketInstance;
 }

@@ -1,4 +1,5 @@
 import { createWorker } from 'tesseract.js';
+import { ApiError } from './ApiError.js';
 
 const CATEGORY_KEYWORDS = [
   { category: 'Stay', pattern: /\b(hotel|resort|hostel|zostel|homestay|chalet|villa|inn|room|stay|lodge)\b/i },
@@ -102,18 +103,42 @@ export function parseReceiptText(rawText = '') {
   };
 }
 
+let ocrInFlight = false;
+
 export async function extractReceiptWithOcr(imageBuffer, { timeoutMs = 20000 } = {}) {
-  const worker = await createWorker('eng');
+  if (ocrInFlight) {
+    throw new ApiError(
+      429,
+      'Another receipt scan is currently finishing. Please wait a few seconds and try again.',
+      { code: 'OCR_BUSY' }
+    );
+  }
+
+  ocrInFlight = true;
+  let worker = null;
   let timerId = null;
+
   try {
+    let workerError = null;
+    worker = await createWorker('eng', 1, {
+      errorHandler: (err) => {
+        workerError = err instanceof Error ? err : new Error(String(err || 'OCR worker error'));
+      },
+    });
+
     const recognitionPromise = worker.recognize(imageBuffer);
     const timeoutPromise = new Promise((_, reject) => {
       timerId = setTimeout(() => {
-        reject(new Error('Receipt OCR timed out. Please enter the amount manually.'));
+        reject(new ApiError(504, 'Receipt OCR timed out. Please enter the amount manually.', { code: 'OCR_TIMEOUT' }));
       }, timeoutMs);
     });
 
     const result = await Promise.race([recognitionPromise, timeoutPromise]);
+    if (workerError) {
+      throw new ApiError(502, 'Could not process receipt image right now. Please enter details manually.', {
+        code: 'OCR_FAILED',
+      });
+    }
     const text = result?.data?.text || '';
     const confidence = Math.round(result?.data?.confidence || 0);
     const parsed = parseReceiptText(text);
@@ -121,8 +146,18 @@ export async function extractReceiptWithOcr(imageBuffer, { timeoutMs = 20000 } =
       ...parsed,
       confidence,
     };
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    throw new ApiError(
+      502,
+      'Could not read receipt image automatically. Please enter the expense details manually.',
+      { code: 'OCR_FAILED' }
+    );
   } finally {
     if (timerId) clearTimeout(timerId);
-    await worker.terminate().catch(() => {});
+    if (worker) {
+      await worker.terminate().catch(() => {});
+    }
+    ocrInFlight = false;
   }
 }

@@ -8,6 +8,12 @@ import { AppRoutes } from '../App';
 import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 import { getSafeRedirectPath } from '../components/auth/ProtectedRoute';
 import { calculateMemberBalances } from '../utils/settlements';
+import {
+  normalizeCompletedSettlement,
+  normalizeExpense,
+  normalizeMember,
+  normalizeTrip,
+} from '../utils/normalizers';
 
 describe('Public Launch Readiness: Legal Pages, ErrorBoundary, Open-Redirect Guard & Historical Balances', () => {
   it('blocks unsafe open-redirect paths in ProtectedRoute', () => {
@@ -83,6 +89,55 @@ describe('Public Launch Readiness: Legal Pages, ErrorBoundary, Open-Redirect Gua
     );
     expect(screen.getByRole('alert')).toHaveTextContent(/Something went wrong/i);
     expect(screen.getByText(/Test render explosion/i)).toBeInTheDocument();
+    spy.mockRestore();
+  });
+
+  it('safely normalizes null members, deleted references, and invalid dates without crashing', () => {
+    expect(normalizeMember(null)).toMatchObject({ name: 'Former Member', status: 'left' });
+    expect(normalizeTrip(null)).toBeNull();
+    expect(
+      normalizeTrip({
+        _id: 't1',
+        title: 'Goa',
+        members: [null, { userId: null, role: 'member' }],
+      }).members
+    ).toHaveLength(1);
+
+    const exp = normalizeExpense({
+      _id: 'e1',
+      tripId: 't1',
+      title: 'Lunch',
+      amountPaise: 5000,
+      paidBy: null,
+      expenseDate: 'not-a-valid-date',
+      splits: [null, { userId: null, amountPaise: 5000 }],
+    });
+    expect(exp.paidBy).toBe('');
+    expect(exp.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(exp.splits).toHaveLength(1);
+
+    const stl = normalizeCompletedSettlement({
+      _id: 's1',
+      tripId: 't1',
+      fromUserId: null,
+      toUserId: null,
+      amountPaise: 1000,
+      completedAt: 'bad-date',
+    });
+    expect(stl.completedAt).toBe('');
+  });
+
+  it('shows deployment reload message in ErrorBoundary for ChunkLoadError', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    function ChunkBoom() {
+      throw new Error('Failed to fetch dynamically imported module: /assets/Dashboard-old.js');
+    }
+    render(
+      <ErrorBoundary>
+        <ChunkBoom />
+      </ErrorBoundary>
+    );
+    expect(screen.getByText(/A newer version of Trip Split was deployed/i)).toBeInTheDocument();
     spy.mockRestore();
   });
 

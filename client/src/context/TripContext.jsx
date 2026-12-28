@@ -93,33 +93,47 @@ export function TripProvider({ children, initialState = {} }) {
     }, 3600);
   }, []);
 
-  const loadTripsAndExpenses = useCallback(async () => {
-    setViewState('loading');
+  const loadTripsAndExpenses = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setViewState('loading');
+    }
     try {
       const [rawTrips, rawExpenses, settlementData, notificationData] = await Promise.all([
         tripApi.list(),
         expenseApi.list(),
-        settlementApi.list(),
+        typeof settlementApi?.list === 'function'
+          ? settlementApi.list().catch(() => null)
+          : Promise.resolve(null),
         typeof notificationApi?.list === 'function'
           ? notificationApi.list().catch(() => null)
           : Promise.resolve(null),
       ]);
-      const normalizedTrips = rawTrips.map(normalizeTrip);
-      const normalizedExpenses = Array.isArray(rawExpenses)
-        ? rawExpenses.map(normalizeExpense)
-        : [];
-      const normalizedCompleted = Array.isArray(settlementData?.completed)
-        ? settlementData.completed.map(normalizeCompletedSettlement)
-        : [];
-      const normalizedHistory = Array.isArray(settlementData?.history)
-        ? settlementData.history.map(normalizeCompletedSettlement)
-        : normalizedCompleted;
+      const normalizedTrips = (Array.isArray(rawTrips) ? rawTrips : [])
+        .map(normalizeTrip)
+        .filter(Boolean);
+      const normalizedExpenses = (Array.isArray(rawExpenses) ? rawExpenses : [])
+        .map(normalizeExpense)
+        .filter(Boolean);
 
       setTrips(normalizedTrips);
       setExpenses(normalizedExpenses);
-      setCompletedSettlements(normalizedCompleted);
-      setSettlementHistory(normalizedHistory);
-      setReminderStatus(settlementData?.reminderStatus || {});
+      if (settlementData) {
+        const normalizedCompleted = (Array.isArray(settlementData.completed)
+          ? settlementData.completed
+          : []
+        )
+          .map(normalizeCompletedSettlement)
+          .filter(Boolean);
+        const normalizedHistory = (Array.isArray(settlementData.history)
+          ? settlementData.history
+          : normalizedCompleted
+        )
+          .map(normalizeCompletedSettlement)
+          .filter(Boolean);
+        setCompletedSettlements(normalizedCompleted);
+        setSettlementHistory(normalizedHistory);
+        setReminderStatus(settlementData.reminderStatus || {});
+      }
       if (notificationData) {
         setNotifications(
           Array.isArray(notificationData.notifications) ? notificationData.notifications : []
@@ -127,16 +141,49 @@ export function TripProvider({ children, initialState = {} }) {
         setUnreadNotificationCount(Number(notificationData.unreadCount || 0));
       }
       if (normalizedTrips[0]?.id) {
-        setDefaultExpenseTripId(normalizedTrips[0].id);
+        setDefaultExpenseTripId((prev) =>
+          prev && normalizedTrips.some((t) => t.id === prev) ? prev : normalizedTrips[0].id
+        );
+      } else {
+        setDefaultExpenseTripId('');
       }
       setViewState('ready');
       return normalizedTrips;
     } catch (err) {
-      setViewState('error');
-      showToast(extractApiErrorMessage(err, 'Failed to load trips'), 'error');
+      if (!silent) {
+        setViewState('error');
+        showToast(extractApiErrorMessage(err, 'Failed to load trips'), 'error');
+      }
       return [];
     }
   }, [showToast]);
+
+  const clearSessionState = useCallback(() => {
+    setUser(null);
+    setIsAuthenticated(false);
+    setTrips([]);
+    setExpenses([]);
+    setCompletedSettlements([]);
+    setSettlementHistory([]);
+    setReminderStatus({});
+    setNotifications([]);
+    setUnreadNotificationCount(0);
+    setDefaultExpenseTripId('');
+    setEditingExpense(null);
+    setIsAddExpenseOpen(false);
+    setViewState('ready');
+  }, []);
+
+  useEffect(() => {
+    if (skipSessionCheck || typeof window === 'undefined') return undefined;
+    const handleSessionExpired = () => {
+      disconnectSocket();
+      clearSessionState();
+      showToast('Your session expired. Please sign in again.', 'info');
+    };
+    window.addEventListener('tripsplit:session-expired', handleSessionExpired);
+    return () => window.removeEventListener('tripsplit:session-expired', handleSessionExpired);
+  }, [skipSessionCheck, clearSessionState, showToast]);
 
   // Hydrate authenticated session via HTTP-only JWT cookie on mount
   useEffect(() => {
@@ -194,7 +241,7 @@ export function TripProvider({ children, initialState = {} }) {
       joinAllActiveRooms();
       if (hadDisconnectedRef.current) {
         hadDisconnectedRef.current = false;
-        loadTripsAndExpenses();
+        loadTripsAndExpenses({ silent: true });
       }
     };
 
@@ -297,11 +344,13 @@ export function TripProvider({ children, initialState = {} }) {
       setTrips((prev) => prev.filter((t) => t.id !== tid));
       setExpenses((prev) => prev.filter((e) => e.tripId !== tid));
       setCompletedSettlements((prev) => prev.filter((s) => s.tripId !== tid));
+      setSettlementHistory((prev) => prev.filter((s) => s.tripId !== tid));
+      setDefaultExpenseTripId((prev) => (prev === tid ? '' : prev));
       showToast('A shared trip was deleted by its owner', 'info');
     };
 
     const handleMemberUpdated = () => {
-      loadTripsAndExpenses();
+      loadTripsAndExpenses({ silent: true });
     };
 
     socket.on('connect', handleConnect);
@@ -1026,11 +1075,7 @@ export function TripProvider({ children, initialState = {} }) {
       }
       disconnectSocket();
     }
-    setUser(null);
-    setIsAuthenticated(false);
-    setTrips([]);
-    setExpenses([]);
-    setCompletedSettlements([]);
+    clearSessionState();
     showToast('Signed out of Trip Split', 'info');
   };
 
@@ -1069,13 +1114,9 @@ export function TripProvider({ children, initialState = {} }) {
       await userApi.deleteAccount({ password });
       disconnectSocket();
     }
-    setUser(null);
-    setIsAuthenticated(false);
-    setTrips([]);
-    setExpenses([]);
-    setCompletedSettlements([]);
+    clearSessionState();
     showToast('Your account has been permanently deleted', 'info');
-  }, [skipSessionCheck, showToast]);
+  }, [skipSessionCheck, clearSessionState, showToast]);
 
   const computedByTrip = useMemo(() => {
     const map = {};

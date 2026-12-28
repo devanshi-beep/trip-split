@@ -5,15 +5,62 @@ const normalizedApiUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/
 export const apiClient = axios.create({
   baseURL: normalizedApiUrl || '/api',
   withCredentials: true,
+  timeout: 25000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
+if (typeof apiClient.interceptors?.response?.use === 'function') {
+  apiClient.interceptors.response.use(
+    (response) => response,
+    async (error) => {
+      const config = error?.config;
+      const status = error?.response?.status;
+      const method = String(config?.method || 'get').toLowerCase();
+      const url = String(config?.url || '');
+
+      const isTransientFailure =
+        !error?.response ||
+        error?.code === 'ECONNABORTED' ||
+        (status >= 502 && status <= 504);
+
+      // Retry safe GET requests (except initial /auth/me probe) up to 2 times for Render wakeups/transient drops
+      if (
+        config &&
+        method === 'get' &&
+        !url.includes('/auth/me') &&
+        isTransientFailure &&
+        (config.__retryCount || 0) < 2
+      ) {
+        config.__retryCount = (config.__retryCount || 0) + 1;
+        await new Promise((resolve) => setTimeout(resolve, config.__retryCount * 850));
+        return apiClient(config);
+      }
+
+      if (
+        status === 401 &&
+        typeof window !== 'undefined' &&
+        !/\/auth\/(login|register|me|forgot-password|reset-password)/.test(url)
+      ) {
+        window.dispatchEvent(new CustomEvent('tripsplit:session-expired'));
+      }
+
+      return Promise.reject(error);
+    }
+  );
+}
+
 export function extractApiErrorMessage(err, fallback = 'Something went wrong. Please try again.') {
   const apiError = err?.response?.data?.error;
   if (apiError?.details?.length) {
     return apiError.details[0].message || apiError.message || fallback;
+  }
+  if (err?.code === 'ECONNABORTED') {
+    return 'The server is waking up or took too long to respond. Please try again.';
+  }
+  if (!err?.response && err?.message === 'Network Error') {
+    return 'Unable to reach the server right now. Please check your connection or retry in a few seconds.';
   }
   return apiError?.message || err?.message || fallback;
 }

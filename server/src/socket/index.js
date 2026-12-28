@@ -63,6 +63,10 @@ export function initSocketServer(httpServer) {
   });
 
   io.on('connection', async (socket) => {
+    socket.on('error', (err) => {
+      console.warn('[Socket.IO] Socket error:', err?.message || err);
+    });
+
     socket.join(`user:${String(socket.user._id)}`);
 
     // Automatically subscribe socket to all active trips of the authenticated user
@@ -116,29 +120,45 @@ export function getIo() {
 
 export function emitToTrip(tripId, eventName, payload) {
   if (!ioInstance || !tripId) return;
-  ioInstance.to(`trip:${String(tripId)}`).emit(eventName, payload);
+  try {
+    ioInstance.to(`trip:${String(tripId)}`).emit(eventName, payload);
+  } catch (err) {
+    console.warn('[Socket.IO] emitToTrip error:', err?.message || err);
+  }
 }
 
 export function emitToUser(userId, eventName, payload) {
   if (!ioInstance || !userId) return;
-  ioInstance.to(`user:${String(userId)}`).emit(eventName, payload);
+  try {
+    ioInstance.to(`user:${String(userId)}`).emit(eventName, payload);
+  } catch (err) {
+    console.warn('[Socket.IO] emitToUser error:', err?.message || err);
+  }
 }
 
 export async function evictUserFromTripRoom(tripId, userId) {
   if (!ioInstance || !tripId || !userId) return;
-  const room = `trip:${String(tripId)}`;
-  const sockets = await ioInstance.in(room).fetchSockets();
-  for (const sock of sockets) {
-    if (String(sock.user?._id) === String(userId)) {
-      sock.emit('trip:member_removed', { tripId: String(tripId) });
-      sock.leave(room);
+  try {
+    const room = `trip:${String(tripId)}`;
+    const sockets = await ioInstance.in(room).fetchSockets();
+    for (const sock of sockets) {
+      if (String(sock.user?._id) === String(userId)) {
+        sock.emit('trip:member_removed', { tripId: String(tripId) });
+        sock.leave(room);
+      }
     }
+  } catch (err) {
+    console.warn('[Socket.IO] evictUserFromTripRoom error:', err?.message || err);
   }
 }
 
 export async function evictTripRoom(tripId) {
   if (!ioInstance || !tripId) return;
-  const room = `trip:${String(tripId)}`;
-  ioInstance.to(room).emit('trip:deleted', { tripId: String(tripId) });
-  ioInstance.in(room).socketsLeave(room);
+  try {
+    const room = `trip:${String(tripId)}`;
+    ioInstance.to(room).emit('trip:deleted', { tripId: String(tripId) });
+    ioInstance.in(room).socketsLeave(room);
+  } catch (err) {
+    console.warn('[Socket.IO] evictTripRoom error:', err?.message || err);
+  }
 }

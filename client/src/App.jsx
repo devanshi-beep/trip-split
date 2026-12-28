@@ -10,33 +10,71 @@ import { AuthPage } from './pages/AuthPage';
 import { JoinTripPage } from './pages/JoinTripPage';
 import { PrivacyPolicyPage, SupportPage, TermsOfServicePage } from './pages/LegalPages';
 
-const DashboardPage = lazy(() =>
+function isChunkLoadError(err) {
+  const msg = String(err?.message || err || '');
+  return (
+    err?.name === 'ChunkLoadError' ||
+    /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk [\d]+ failed/i.test(
+      msg
+    )
+  );
+}
+
+function lazyWithRetry(importer) {
+  return lazy(async () => {
+    try {
+      const mod = await importer();
+      try {
+        window.sessionStorage?.removeItem('ts_chunk_retry_ts');
+      } catch {
+        // Ignore storage restrictions
+      }
+      return mod;
+    } catch (err) {
+      if (typeof window !== 'undefined' && isChunkLoadError(err)) {
+        try {
+          const lastRetry = Number(window.sessionStorage?.getItem('ts_chunk_retry_ts') || 0);
+          if (!lastRetry || Date.now() - lastRetry > 15000) {
+            window.sessionStorage?.setItem('ts_chunk_retry_ts', String(Date.now()));
+            window.location.reload();
+            return new Promise(() => {});
+          }
+        } catch {
+          // Fall through if storage unavailable
+        }
+      }
+      throw err;
+    }
+  });
+}
+
+const DashboardPage = lazyWithRetry(() =>
   import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
-const MyTripsPage = lazy(() =>
+const MyTripsPage = lazyWithRetry(() =>
   import('./pages/MyTripsPage').then((m) => ({ default: m.MyTripsPage }))
 );
-const TripDetailsPage = lazy(() =>
+const TripDetailsPage = lazyWithRetry(() =>
   import('./pages/TripDetailsPage').then((m) => ({ default: m.TripDetailsPage }))
 );
-const TripSummaryPage = lazy(() =>
+const TripSummaryPage = lazyWithRetry(() =>
   import('./pages/TripSummaryPage').then((m) => ({ default: m.TripSummaryPage }))
 );
-const ExpensesPage = lazy(() =>
+const ExpensesPage = lazyWithRetry(() =>
   import('./pages/ExpensesPage').then((m) => ({ default: m.ExpensesPage }))
 );
-const SettlementsPage = lazy(() =>
+const SettlementsPage = lazyWithRetry(() =>
   import('./pages/SettlementsPage').then((m) => ({ default: m.SettlementsPage }))
 );
-const AnalyticsPage = lazy(() =>
+const AnalyticsPage = lazyWithRetry(() =>
   import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage }))
 );
-const ProfileSettingsPage = lazy(() =>
+const ProfileSettingsPage = lazyWithRetry(() =>
   import('./pages/ProfileSettingsPage').then((m) => ({
     default: m.ProfileSettingsPage,
   }))
 );
-const TripMateAiPage = lazy(() =>
+const TripMateAiPage = lazyWithRetry(() =>
   import('./pages/TripMateAiPage').then((m) => ({
     default: m.TripMateAiPage,
   }))

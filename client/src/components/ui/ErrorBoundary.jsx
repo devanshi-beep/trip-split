@@ -7,9 +7,18 @@ export class ErrorBoundary extends React.Component {
   }
 
   static getDerivedStateFromError(error) {
+    const rawMsg = error?.message || 'An unexpected interface error occurred.';
+    const isChunkError =
+      error?.name === 'ChunkLoadError' ||
+      /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk [\d]+ failed/i.test(
+        rawMsg
+      );
     return {
       hasError: true,
-      errorMessage: error?.message || 'An unexpected interface error occurred.',
+      isChunkError,
+      errorMessage: isChunkError
+        ? 'A newer version of Trip Split was deployed. Reload the page to continue seamlessly.'
+        : rawMsg,
     };
   }
 
@@ -58,8 +67,13 @@ export class ErrorBoundary extends React.Component {
               <button
                 type="button"
                 onClick={() => {
-                  this.setState({ hasError: false, errorMessage: '' });
-                  window.location.assign('/dashboard');
+                  const wasChunk = this.state.isChunkError;
+                  this.setState({ hasError: false, isChunkError: false, errorMessage: '' });
+                  if (wasChunk) {
+                    window.location.reload();
+                  } else {
+                    window.location.assign('/dashboard');
+                  }
                 }}
                 style={{
                   border: 'none',

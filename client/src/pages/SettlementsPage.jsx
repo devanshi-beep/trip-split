@@ -1,25 +1,36 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BellRing,
   CheckCircle2,
   Clock,
   Copy,
-  ExternalLink,
   Info,
+  QrCode,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { RouteConnector } from '../components/illustrations/TravelIllustrations';
 import { SettlementHistoryPanel } from '../components/settlements/SettlementHistoryPanel';
+import { UpiQrModal } from '../components/settlements/UpiQrModal';
 import { AnimatedCounter } from '../components/ui/AnimatedCounter';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
 import { useTrips } from '../context/TripContext';
 import { extractApiErrorMessage } from '../services/api';
 import { formatPaise, paiseToRupeesString } from '../utils/currency';
-import { buildSettlementCopyText } from '../utils/settlements';
+import {
+  detectUpiDeviceEnvironment,
+  launchMobileUpiDeepLink,
+} from '../utils/device';
+import {
+  buildSettlementCopyText,
+  validateUpiPaymentPayload,
+} from '../utils/settlements';
 
-export function SettlementsPage() {
+export function SettlementsPage({ deviceOverride, onMobileUpiLaunch } = {}) {
   const {
     user,
     trips,
@@ -44,6 +55,20 @@ export function SettlementsPage() {
   const [submittingId, setSubmittingId] = useState(null);
   const [startingId, setStartingId] = useState(null);
   const [remindingId, setRemindingId] = useState(null);
+  const [qrTransfer, setQrTransfer] = useState(null);
+  const [upiActionErrorMap, setUpiActionErrorMap] = useState({});
+  const deepLinkCleanupRef = useRef(null);
+
+  const isMobileUpi = useMemo(
+    () => (deviceOverride || detectUpiDeviceEnvironment()) === 'mobile',
+    [deviceOverride]
+  );
+
+  useEffect(() => {
+    return () => {
+      deepLinkCleanupRef.current?.();
+    };
+  }, []);
 
   const tripMap = useMemo(() => new Map(trips.map((t) => [t.id, t])), [trips]);
 
@@ -132,6 +157,47 @@ export function SettlementsPage() {
     } finally {
       setRemindingId(null);
     }
+  };
+
+  const handlePayViaUpi = (transfer, validation) => {
+    setUpiActionErrorMap((prev) => {
+      const next = { ...prev };
+      delete next[transfer.id];
+      return next;
+    });
+
+    if (!validation?.valid) {
+      const errMsg =
+        validation?.reason ||
+        'Valid recipient UPI ID and positive amount are required before paying.';
+      setUpiActionErrorMap((prev) => ({ ...prev, [transfer.id]: errMsg }));
+      showToast(errMsg, 'error');
+      return;
+    }
+
+    if (isMobileUpi) {
+      if (onMobileUpiLaunch) {
+        onMobileUpiLaunch(validation.upiUri, transfer);
+        return;
+      }
+      deepLinkCleanupRef.current?.();
+      deepLinkCleanupRef.current = launchMobileUpiDeepLink(validation.upiUri, {
+        onFallbackHint: () => {
+          setUpiActionErrorMap((prev) => ({
+            ...prev,
+            [transfer.id]:
+              'No UPI app responded automatically on this device. Use Copy UPI ID and Copy Amount below, or tap Retry.',
+          }));
+        },
+        onError: (msg) => {
+          setUpiActionErrorMap((prev) => ({ ...prev, [transfer.id]: msg }));
+        },
+      });
+      return;
+    }
+
+    // Desktop / laptop / uncertain browser fallback: dynamic UPI QR modal
+    setQrTransfer(transfer);
   };
 
   return (
@@ -278,7 +344,7 @@ export function SettlementsPage() {
           >
             <Info size={17} style={{ flexShrink: 0, marginTop: 2, color: 'var(--accent-terracotta)' }} />
             <span>
-              <strong>UPI Payment Rule Notice:</strong> Person-to-person UPI deep links with prefilled amounts are not universally supported by all Indian UPI apps. Use <strong>Copy UPI ID &amp; Amount</strong> as your reliable fallback, then enter the amount inside your UPI app and confirm below.
+              <strong>UPI Payment Rule Notice:</strong> Person-to-person UPI deep links with prefilled amounts are not universally supported by all Indian UPI apps. Use <strong>Pay via UPI</strong> ({isMobileUpi ? 'mobile UPI app handoff' : 'scan dynamic QR on desktop'}) or <strong>Copy UPI ID &amp; Amount</strong> as your reliable fallback, then confirm manually below after paying.
             </span>
           </div>
 
@@ -311,11 +377,28 @@ export function SettlementsPage() {
                     });
                     const tripObj = tripMap.get(t.tripId);
                     const isTripOwner = tripObj?.currentUserRole === 'organizer';
+
+                    const currentUserId = String(user?.id || '');
+                    const isCurrentUserPayer = Boolean(
+                      currentUserId && currentUserId === String(t.fromMember.id)
+                    );
+                    const isCurrentUserRecipient = Boolean(
+                      currentUserId && currentUserId === String(t.toMember.id)
+                    );
+
+                    const upiValidation = validateUpiPaymentPayload({
+                      payeeUpiId: t.upiId || t.toMember?.upiId,
+                      payeeName: t.toMember?.name,
+                      amountPaise: t.amountPaise,
+                      expectedAmountPaise: t.amountPaise,
+                      note: t.tripTitle ? `TRIP_SETTLEMENT - ${t.tripTitle}` : 'TRIP_SETTLEMENT',
+                      upiVerified: t.upiVerified,
+                    });
+                    const upiActionError = upiActionErrorMap[t.id] || '';
+
                     const canRemind =
-                      (String(user?.id) === String(t.toMember.id) || isTripOwner) &&
-                      String(user?.id) !== String(t.fromMember.id);
-                    const canInitiate =
-                      String(user?.id) === String(t.fromMember.id) || isTripOwner;
+                      (isCurrentUserRecipient || isTripOwner) && !isCurrentUserPayer;
+                    const canInitiate = isCurrentUserPayer;
                     const remindKey = `${t.tripId}:${t.fromMember.id}:${t.toMember.id}`;
                     const remInfo = reminderStatus?.[remindKey];
 
@@ -350,7 +433,9 @@ export function SettlementsPage() {
                               fontFamily: 'var(--font-serif)',
                               fontWeight: 700,
                               fontSize: '1.35rem',
-                              color: 'var(--accent-terracotta)',
+                              color: isCurrentUserRecipient
+                                ? 'var(--accent-success)'
+                                : 'var(--accent-terracotta)',
                             }}
                           >
                             {formatPaise(t.amountPaise)}
@@ -371,146 +456,265 @@ export function SettlementsPage() {
                           />
                         </div>
 
-                        {/* UPI ID Panel + Verification Status */}
-                        <div
-                          style={{
-                            display: 'grid',
-                            gap: 8,
-                            padding: '10px 12px',
-                            borderRadius: 12,
-                            border: '1px dashed var(--border-medium)',
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.7rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
-                                <span>Recipient UPI ID</span>
-                                {t.upiVerified ? (
-                                  <span style={{ color: 'var(--accent-success)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                                    <CheckCircle2 size={11} /> Verified
-                                  </span>
-                                ) : (
-                                  <span style={{ color: 'var(--accent-terracotta)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                                    <ShieldAlert size={11} /> Unverified
-                                  </span>
+                        {/* CASE A: Current user is the payer — show recipient UPI, Pay via UPI & Mark Paid */}
+                        {isCurrentUserPayer && (
+                          <>
+                            <div
+                              style={{
+                                display: 'grid',
+                                gap: 8,
+                                padding: '10px 12px',
+                                borderRadius: 12,
+                                border: '1px dashed var(--border-medium)',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.7rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                                    <span>Recipient UPI ID</span>
+                                    {t.upiVerified ? (
+                                      <span style={{ color: 'var(--accent-success)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                                        <CheckCircle2 size={11} /> Verified
+                                      </span>
+                                    ) : (
+                                      <span style={{ color: 'var(--accent-terracotta)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                                        <ShieldAlert size={11} /> Unverified
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div
+                                    style={{
+                                      fontSize: '0.88rem',
+                                      fontWeight: 700,
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                    }}
+                                  >
+                                    {t.upiId || 'Not set'}
+                                  </div>
+                                </div>
+
+                                {t.upiId && (
+                                  <button
+                                    type="button"
+                                    onClick={() => copyText(t.upiId, `Copied UPI ID: ${t.upiId}`)}
+                                    aria-label={`Copy UPI ID ${t.upiId}`}
+                                    style={{
+                                      border: '1px solid var(--border-subtle)',
+                                      background: 'var(--bg-canvas)',
+                                      borderRadius: 10,
+                                      padding: '6px 10px',
+                                      fontSize: '0.76rem',
+                                      fontWeight: 600,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 5,
+                                    }}
+                                  >
+                                    <Copy size={13} />
+                                    Copy ID
+                                  </button>
                                 )}
                               </div>
-                              <div
-                                style={{
-                                  fontSize: '0.88rem',
-                                  fontWeight: 700,
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                }}
-                              >
-                                {t.upiId}
+
+                              {upiValidation.valid && upiValidation.unverifiedWarning && (
+                                <div style={{ fontSize: '0.72rem', color: 'var(--accent-gold)', lineHeight: 1.4 }}>
+                                  Unverified UPI ID: verify the recipient name inside your UPI app before paying.
+                                </div>
+                              )}
+
+                              {!upiValidation.valid && (
+                                <div
+                                  role="alert"
+                                  style={{
+                                    background: 'var(--accent-danger-soft)',
+                                    color: 'var(--accent-danger)',
+                                    borderRadius: 10,
+                                    padding: '7px 10px',
+                                    fontSize: '0.75rem',
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {upiValidation.reason}
+                                </div>
+                              )}
+
+                              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    copyText(amountRupees, `Copied exact amount: ₹${amountRupees}`)
+                                  }
+                                  style={{
+                                    border: '1px solid var(--border-subtle)',
+                                    background: 'var(--bg-canvas)',
+                                    borderRadius: 9999,
+                                    padding: '4px 10px',
+                                    fontSize: '0.73rem',
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  Copy Amount (₹{amountRupees})
+                                </button>
+                                {upiValidation.valid && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      copyText(copySummary, 'Copied full payment details')
+                                    }
+                                    style={{
+                                      border: '1px solid var(--border-subtle)',
+                                      background: 'var(--bg-canvas)',
+                                      borderRadius: 9999,
+                                      padding: '4px 10px',
+                                      fontSize: '0.73rem',
+                                      fontWeight: 600,
+                                    }}
+                                  >
+                                    Copy Payment Details
+                                  </button>
+                                )}
                               </div>
                             </div>
 
-                            <button
-                              type="button"
-                              onClick={() => copyText(t.upiId, `Copied UPI ID: ${t.upiId}`)}
-                              aria-label={`Copy UPI ID ${t.upiId}`}
-                              style={{
-                                border: '1px solid var(--border-subtle)',
-                                background: 'var(--bg-canvas)',
-                                borderRadius: 10,
-                                padding: '6px 10px',
-                                fontSize: '0.76rem',
-                                fontWeight: 600,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 5,
-                              }}
-                            >
-                              <Copy size={13} />
-                              Copy ID
-                            </button>
-                          </div>
+                            {upiActionError && (
+                              <div
+                                role="alert"
+                                style={{
+                                  background: 'var(--accent-gold-soft)',
+                                  border: '1px solid rgba(244, 193, 109, 0.4)',
+                                  color: 'var(--accent-gold)',
+                                  borderRadius: 12,
+                                  padding: '9px 12px',
+                                  fontSize: '0.76rem',
+                                  display: 'grid',
+                                  gap: 8,
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 7 }}>
+                                  <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                                  <span>{upiActionError}</span>
+                                </div>
+                                {upiValidation.valid && (
+                                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePayViaUpi(t, upiValidation)}
+                                      style={{
+                                        border: 'none',
+                                        borderRadius: 9999,
+                                        background: 'var(--surface-white)',
+                                        color: 'var(--ink-primary)',
+                                        padding: '4px 10px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 700,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 4,
+                                      }}
+                                    >
+                                      <RefreshCw size={11} />
+                                      Retry
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
 
-                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                copyText(amountRupees, `Copied exact amount: ₹${amountRupees}`)
-                              }
-                              style={{
-                                border: '1px solid var(--border-subtle)',
-                                background: 'var(--bg-canvas)',
-                                borderRadius: 9999,
-                                padding: '4px 10px',
-                                fontSize: '0.73rem',
-                                fontWeight: 600,
-                              }}
-                            >
-                              Copy Amount (₹{amountRupees})
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                copyText(copySummary, 'Copied full payment details')
-                              }
-                              style={{
-                                border: '1px solid var(--border-subtle)',
-                                background: 'var(--bg-canvas)',
-                                borderRadius: 9999,
-                                padding: '4px 10px',
-                                fontSize: '0.73rem',
-                                fontWeight: 600,
-                              }}
-                            >
-                              Copy Payment Details
-                            </button>
-                          </div>
-                        </div>
+                            <div style={{ display: 'flex', gap: 10 }}>
+                              <button
+                                type="button"
+                                onClick={() => handlePayViaUpi(t, upiValidation)}
+                                style={{
+                                  flex: 1,
+                                  textAlign: 'center',
+                                  padding: '10px 12px',
+                                  borderRadius: 9999,
+                                  border: '1px solid var(--border-medium)',
+                                  background: upiValidation.valid
+                                    ? 'var(--accent-terracotta)'
+                                    : 'var(--bg-canvas)',
+                                  color: upiValidation.valid ? '#FFFFFF' : 'var(--ink-muted)',
+                                  fontSize: '0.82rem',
+                                  fontWeight: 700,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: 6,
+                                  cursor: upiValidation.valid ? 'pointer' : 'not-allowed',
+                                }}
+                              >
+                                {isMobileUpi ? <Smartphone size={14} /> : <QrCode size={14} />}
+                                Pay via UPI
+                              </button>
+                              <button
+                                type="button"
+                                aria-expanded={isConfirming}
+                                onClick={() => {
+                                  setConfirmingId(isConfirming ? null : t.id);
+                                  setUpiRefInput('');
+                                  setNoteInput('');
+                                }}
+                                style={{
+                                  flex: 1,
+                                  border: 'none',
+                                  borderRadius: 9999,
+                                  background: isConfirming ? 'var(--ink-secondary)' : 'var(--btn-ink)',
+                                  color: '#FFFFFF',
+                                  padding: '10px 12px',
+                                  fontSize: '0.82rem',
+                                  fontWeight: 700,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: 5,
+                                }}
+                              >
+                                <CheckCircle2 size={14} />
+                                {isConfirming ? 'Close' : 'Mark Paid'}
+                              </button>
+                            </div>
+                          </>
+                        )}
 
-                        <div style={{ display: 'flex', gap: 10 }}>
-                          <a
-                            href={t.upiUri}
+                        {/* CASE B: Current user is the recipient — NO Pay via UPI or QR */}
+                        {isCurrentUserRecipient && (
+                          <div
                             style={{
-                              flex: 1,
-                              textAlign: 'center',
-                              padding: '10px 12px',
-                              borderRadius: 9999,
-                              border: '1px solid var(--border-medium)',
-                              fontSize: '0.82rem',
-                              fontWeight: 600,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: 5,
+                              background: 'var(--accent-success-soft)',
+                              border: '1px solid rgba(52, 211, 153, 0.28)',
+                              borderRadius: 12,
+                              padding: '11px 13px',
+                              display: 'grid',
+                              gap: 4,
                             }}
                           >
-                            <ExternalLink size={14} />
-                            Open UPI App
-                          </a>
-                          <button
-                            type="button"
-                            aria-expanded={isConfirming}
-                            onClick={() => {
-                              setConfirmingId(isConfirming ? null : t.id);
-                              setUpiRefInput('');
-                              setNoteInput('');
-                            }}
+                            <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--accent-success)' }}>
+                              Waiting for payment from {t.fromMember.name}.
+                            </div>
+                            <div style={{ fontSize: '0.77rem', color: 'var(--ink-secondary)' }}>
+                              Expected amount: <strong>{formatPaise(t.amountPaise)}</strong> · Once {t.fromMember.name.split(' ')[0]} pays and submits proof, verify it in <strong>History</strong>.
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Read-only view for organizer observing two other members */}
+                        {!isCurrentUserPayer && !isCurrentUserRecipient && (
+                          <div
                             style={{
-                              flex: 1,
-                              border: 'none',
-                              borderRadius: 9999,
-                              background: isConfirming ? 'var(--ink-secondary)' : 'var(--btn-ink)',
-                              color: '#FFFFFF',
-                              padding: '10px 12px',
-                              fontSize: '0.82rem',
-                              fontWeight: 700,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: 5,
+                              background: 'var(--bg-canvas)',
+                              border: '1px solid var(--border-subtle)',
+                              borderRadius: 12,
+                              padding: '10px 13px',
+                              fontSize: '0.8rem',
+                              color: 'var(--ink-secondary)',
                             }}
                           >
-                            <CheckCircle2 size={14} />
-                            {isConfirming ? 'Close' : 'Mark Paid'}
-                          </button>
-                        </div>
+                            Waiting for <strong>{t.fromMember.name}</strong> to pay{' '}
+                            <strong>{formatPaise(t.amountPaise)}</strong> to{' '}
+                            <strong>{t.toMember.name}</strong>.
+                          </div>
+                        )}
 
                         {(canInitiate || canRemind) && (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
@@ -572,8 +776,8 @@ export function SettlementsPage() {
                           </div>
                         )}
 
-                        {/* Manual Settlement Confirmation Audit Drawer */}
-                        {isConfirming && (
+                        {/* Manual Settlement Confirmation Audit Drawer (payer only) */}
+                        {isCurrentUserPayer && isConfirming && (
                           <div
                             style={{
                               background: 'var(--bg-canvas)',
@@ -765,6 +969,13 @@ export function SettlementsPage() {
           )}
         </div>
       )}
+      {/* Desktop / Laptop Dynamic UPI QR Modal */}
+      <UpiQrModal
+        isOpen={Boolean(qrTransfer)}
+        transfer={qrTransfer}
+        onClose={() => setQrTransfer(null)}
+        onCopyText={copyText}
+      />
     </AppShell>
   );
 }

@@ -12,18 +12,146 @@ export function isValidUpiId(upiId) {
 }
 
 /**
- * Builds a P2P-safe UPI app handoff URI WITHOUT relying on prefilled `am`,
- * because NPCI / major UPI PSP apps frequently strip or block prefilled amounts
- * on non-merchant person-to-person web intent links.
+ * Builds a standard UPI payment URI with URL-encoded parameters:
+ *   upi://pay?pa=RECIPIENT_UPI_ID&pn=RECIPIENT_NAME&am=AMOUNT&cu=INR&tn=TRIP_SETTLEMENT
+ * Uses encodeURIComponent (%20 for spaces) rather than '+' for broad UPI app compatibility.
  */
-export function buildUpiUri({ payeeUpiId, payeeName, note }) {
-  const params = new URLSearchParams({
-    pa: payeeUpiId || '',
-    pn: payeeName || 'Trip Split Member',
-    cu: 'INR',
-    tn: note || 'Trip Split Settlement',
+export function buildUpiUri({ payeeUpiId, payeeName, amountPaise, amountRupees, note }) {
+  const cleanUpi = String(payeeUpiId || '').trim();
+  const cleanName = String(payeeName || 'Trip Split Member').trim().slice(0, 60);
+  const cleanNote = String(note || 'TRIP_SETTLEMENT').trim().slice(0, 80);
+
+  let formattedAmount = '';
+  if (Number.isInteger(amountPaise) && amountPaise > 0) {
+    formattedAmount = (amountPaise / 100).toFixed(2);
+  } else if (amountRupees !== undefined && Number(amountRupees) > 0) {
+    formattedAmount = Number(amountRupees).toFixed(2);
+  }
+
+  if (!isValidUpiId(cleanUpi) || !formattedAmount) {
+    return '';
+  }
+
+  const pairs = [
+    `pa=${encodeURIComponent(cleanUpi)}`,
+    `pn=${encodeURIComponent(cleanName)}`,
+    `am=${encodeURIComponent(formattedAmount)}`,
+    `cu=INR`,
+    `tn=${encodeURIComponent(cleanNote)}`,
+  ];
+  return `upi://pay?${pairs.join('&')}`;
+}
+
+/**
+ * Validates settlement payment details strictly from authenticated settlement state
+ * before permitting mobile UPI deep links or desktop QR code rendering.
+ */
+export function validateUpiPaymentPayload({
+  payeeUpiId,
+  payeeName,
+  amountPaise,
+  expectedAmountPaise,
+  note,
+  upiVerified = false,
+}) {
+  const cleanUpi = String(payeeUpiId || '').trim();
+  const cleanName = String(payeeName || 'Trip Member').trim();
+  const cleanNote = String(note || 'TRIP_SETTLEMENT').trim() || 'TRIP_SETTLEMENT';
+
+  if (!cleanUpi) {
+    return {
+      valid: false,
+      code: 'MISSING_UPI_ID',
+      reason: `${cleanName} has not added a UPI ID yet. Ask them to save one in Profile & Settings.`,
+      upiUri: '',
+      payeeUpiId: '',
+      payeeName: cleanName,
+      amountPaise: Number(amountPaise || 0),
+      upiVerified: false,
+    };
+  }
+
+  if (!isValidUpiId(cleanUpi)) {
+    return {
+      valid: false,
+      code: 'INVALID_UPI_ID',
+      reason: `Recipient UPI ID "${cleanUpi}" is not in a valid VPA format (e.g. name@bank).`,
+      upiUri: '',
+      payeeUpiId: cleanUpi,
+      payeeName: cleanName,
+      amountPaise: Number(amountPaise || 0),
+      upiVerified: false,
+    };
+  }
+
+  if (!Number.isInteger(amountPaise) || amountPaise <= 0) {
+    return {
+      valid: false,
+      code: 'INVALID_AMOUNT',
+      reason: 'Settlement amount must be a positive INR amount in integer paise.',
+      upiUri: '',
+      payeeUpiId: cleanUpi,
+      payeeName: cleanName,
+      amountPaise: Number(amountPaise || 0),
+      upiVerified: Boolean(upiVerified),
+    };
+  }
+
+  if (
+    expectedAmountPaise !== undefined &&
+    Number.isInteger(expectedAmountPaise) &&
+    amountPaise !== expectedAmountPaise
+  ) {
+    return {
+      valid: false,
+      code: 'AMOUNT_MISMATCH',
+      reason: 'Payment amount does not match the current outstanding settlement balance.',
+      upiUri: '',
+      payeeUpiId: cleanUpi,
+      payeeName: cleanName,
+      amountPaise,
+      upiVerified: Boolean(upiVerified),
+    };
+  }
+
+  const amountDecimal = (amountPaise / 100).toFixed(2);
+  const amountRupees = amountPaise % 100 === 0 ? String(amountPaise / 100) : amountDecimal;
+  const upiUri = buildUpiUri({
+    payeeUpiId: cleanUpi,
+    payeeName: cleanName,
+    amountPaise,
+    note: cleanNote,
   });
-  return `upi://pay?${params.toString()}`;
+
+  if (!upiUri) {
+    return {
+      valid: false,
+      code: 'URI_BUILD_FAILED',
+      reason: 'Unable to construct a valid UPI payment link for this settlement.',
+      upiUri: '',
+      payeeUpiId: cleanUpi,
+      payeeName: cleanName,
+      amountPaise,
+      upiVerified: Boolean(upiVerified),
+    };
+  }
+
+  return {
+    valid: true,
+    code: null,
+    reason: '',
+    upiUri,
+    payeeUpiId: cleanUpi,
+    payeeName: cleanName,
+    amountPaise,
+    amountDecimal,
+    amountRupees,
+    note: cleanNote,
+    upiVerified: Boolean(upiVerified),
+    unverifiedWarning: !upiVerified
+      ? 'This UPI ID is marked unverified. Basic format validation does not prove recipient ownership—double-check the handle before paying.'
+      : '',
+  };
 }
 
 export function buildSettlementCopyText({ payeeName, payeeUpiId, amountRupees, tripTitle }) {
@@ -114,11 +242,13 @@ export function calculateMemberBalances(members, expenses, completedSettlements 
   return result;
 }
 
-function buildTransferObj(fromMember, toMember, amountPaise, tripId, step) {
+function buildTransferObj(fromMember, toMember, amountPaise, tripId, step, tripTitle = '') {
   const amountRupees = (amountPaise / 100).toFixed(2);
+  const note = tripTitle ? `TRIP_SETTLEMENT - ${tripTitle}` : 'TRIP_SETTLEMENT';
   return {
     id: `${tripId}-stl-${fromMember.id}-${toMember.id}-${step}`,
     tripId,
+    tripTitle,
     fromMember,
     toMember,
     amountPaise,
@@ -128,7 +258,8 @@ function buildTransferObj(fromMember, toMember, amountPaise, tripId, step) {
     upiUri: buildUpiUri({
       payeeUpiId: toMember.upiId,
       payeeName: toMember.name,
-      note: 'Trip Split settlement',
+      amountPaise,
+      note,
     }),
   };
 }

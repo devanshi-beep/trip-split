@@ -14,8 +14,10 @@ import {
   LogOut,
   MapPin,
   Plus,
+  QrCode,
   RefreshCw,
   Share2,
+  Smartphone,
   Trash2,
   UserPlus,
   Users,
@@ -25,6 +27,7 @@ import {
 import { AppShell } from '../components/layout/AppShell';
 import { RouteConnector } from '../components/illustrations/TravelIllustrations';
 import { SettlementHistoryPanel } from '../components/settlements/SettlementHistoryPanel';
+import { UpiQrModal } from '../components/settlements/UpiQrModal';
 import { SmartImage } from '../components/ui/SmartImage';
 import { AnimatedCounter } from '../components/ui/AnimatedCounter';
 import { ExpenseTimelineRow } from '../components/expenses/ExpenseTimelineRow';
@@ -38,6 +41,11 @@ import {
   paiseToRupeesString,
   rupeesToPaise,
 } from '../utils/currency';
+import {
+  detectUpiDeviceEnvironment,
+  launchMobileUpiDeepLink,
+} from '../utils/device';
+import { validateUpiPaymentPayload } from '../utils/settlements';
 
 const THEME_BG = {
   mint: 'var(--bg-mint)',
@@ -83,6 +91,8 @@ export function TripDetailsPage() {
   const [editStatus, setEditStatus] = useState('active');
   const [memberEmail, setMemberEmail] = useState('');
   const [memberError, setMemberError] = useState('');
+  const [qrTransfer, setQrTransfer] = useState(null);
+  const isMobileUpi = detectUpiDeviceEnvironment() === 'mobile';
 
   const trip = trips.find((t) => t.id === tripId);
   const computed = trip ? computedByTrip[trip.id] : null;
@@ -1291,11 +1301,23 @@ export function TripDetailsPage() {
                 computed.pendingTransfers.map((t) => {
                   const remindKey = `${trip.id}:${t.fromMember.id}:${t.toMember.id}`;
                   const remInfo = reminderStatus?.[remindKey];
-                  const canRemind =
-                    (String(user?.id) === String(t.toMember.id) || isOwner) &&
-                    String(user?.id) !== String(t.fromMember.id);
-                  const canInitiate =
-                    String(user?.id) === String(t.fromMember.id) || isOwner;
+                  const isCurrentUserPayer = Boolean(
+                    user?.id && String(user.id) === String(t.fromMember.id)
+                  );
+                  const isCurrentUserRecipient = Boolean(
+                    user?.id && String(user.id) === String(t.toMember.id)
+                  );
+                  const canRemind = (isCurrentUserRecipient || isOwner) && !isCurrentUserPayer;
+                  const canInitiate = isCurrentUserPayer;
+                  const transferWithTrip = { ...t, tripTitle: trip.title };
+                  const upiValidation = validateUpiPaymentPayload({
+                    payeeUpiId: t.upiId || t.toMember?.upiId,
+                    payeeName: t.toMember?.name,
+                    amountPaise: t.amountPaise,
+                    expectedAmountPaise: t.amountPaise,
+                    note: `TRIP_SETTLEMENT - ${trip.title}`,
+                    upiVerified: t.upiVerified,
+                  });
 
                   return (
                     <div
@@ -1317,8 +1339,13 @@ export function TripDetailsPage() {
                       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                         <div style={{ display: 'grid', gap: 3 }}>
                           <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-                            Recipient UPI: <strong>{t.upiId}</strong>
+                            Recipient UPI: <strong>{t.upiId || 'Not set'}</strong>
                           </span>
+                          {isCurrentUserRecipient && (
+                            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-success)' }}>
+                              Waiting for payment from {t.fromMember.name} ({formatPaise(t.amountPaise)}).
+                            </span>
+                          )}
                           {remInfo?.lastRemindedAt && (
                             <span style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
                               Last reminded:{' '}
@@ -1330,27 +1357,68 @@ export function TripDetailsPage() {
                           )}
                         </div>
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(t.upiId);
-                              showToast(`Copied UPI ID: ${t.upiId}`);
-                            }}
-                            style={{
-                              border: '1px solid var(--border-subtle)',
-                              background: 'var(--bg-canvas)',
-                              borderRadius: 9999,
-                              padding: '8px 13px',
-                              fontSize: '0.78rem',
-                              fontWeight: 600,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5,
-                            }}
-                          >
-                            <Copy size={12} />
-                            Copy UPI
-                          </button>
+                          {isCurrentUserPayer && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!upiValidation.valid) {
+                                    showToast(upiValidation.reason, 'error');
+                                    return;
+                                  }
+                                  if (isMobileUpi) {
+                                    launchMobileUpiDeepLink(upiValidation.upiUri, {
+                                      onFallbackHint: () =>
+                                        showToast(
+                                          'No UPI app responded. Use Copy UPI and pay manually.',
+                                          'error'
+                                        ),
+                                    });
+                                  } else {
+                                    setQrTransfer(transferWithTrip);
+                                  }
+                                }}
+                                style={{
+                                  border: 'none',
+                                  background: 'var(--accent-terracotta)',
+                                  color: '#FFFFFF',
+                                  borderRadius: 9999,
+                                  padding: '8px 14px',
+                                  fontSize: '0.78rem',
+                                  fontWeight: 700,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 5,
+                                }}
+                              >
+                                {isMobileUpi ? <Smartphone size={13} /> : <QrCode size={13} />}
+                                Pay via UPI
+                              </button>
+                              {t.upiId && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(t.upiId);
+                                    showToast(`Copied UPI ID: ${t.upiId}`);
+                                  }}
+                                  style={{
+                                    border: '1px solid var(--border-subtle)',
+                                    background: 'var(--bg-canvas)',
+                                    borderRadius: 9999,
+                                    padding: '8px 13px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 600,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                  }}
+                                >
+                                  <Copy size={12} />
+                                  Copy UPI
+                                </button>
+                              )}
+                            </>
+                          )}
                           {canRemind && (
                             <button
                               type="button"
@@ -1395,27 +1463,29 @@ export function TripDetailsPage() {
                               {startingTransferId === t.id ? 'Starting...' : 'Start UPI Handoff'}
                             </button>
                           )}
-                          <button
-                            type="button"
-                            disabled={Boolean(settlingTransferId)}
-                            onClick={() => handleQuickMarkCompleted(t)}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              border: 'none',
-                              borderRadius: 9999,
-                              background: 'var(--btn-ink)',
-                              color: '#FFFFFF',
-                              padding: '8px 15px',
-                              fontSize: '0.82rem',
-                              fontWeight: 600,
-                              opacity: settlingTransferId === t.id ? 0.7 : 1,
-                            }}
-                          >
-                            <CheckCircle2 size={14} />
-                            {settlingTransferId === t.id ? 'Confirming...' : 'Mark Completed'}
-                          </button>
+                          {isCurrentUserPayer && (
+                            <button
+                              type="button"
+                              disabled={Boolean(settlingTransferId)}
+                              onClick={() => handleQuickMarkCompleted(t)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                border: 'none',
+                                borderRadius: 9999,
+                                background: 'var(--btn-ink)',
+                                color: '#FFFFFF',
+                                padding: '8px 15px',
+                                fontSize: '0.82rem',
+                                fontWeight: 600,
+                                opacity: settlingTransferId === t.id ? 0.7 : 1,
+                              }}
+                            >
+                              <CheckCircle2 size={14} />
+                              {settlingTransferId === t.id ? 'Confirming...' : 'Mark Completed'}
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1434,6 +1504,15 @@ export function TripDetailsPage() {
           )}
         </div>
       )}
+      <UpiQrModal
+        isOpen={Boolean(qrTransfer)}
+        transfer={qrTransfer}
+        onClose={() => setQrTransfer(null)}
+        onCopyText={(val, msg) => {
+          navigator.clipboard?.writeText(val);
+          showToast(msg);
+        }}
+      />
     </AppShell>
   );
 }

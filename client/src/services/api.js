@@ -111,3 +111,23 @@ export const inviteApi = {
   preview: (token) => apiClient.get(`/invites/${token}`).then((r) => r.data.data),
   join: (token) => apiClient.post(`/invites/${token}/join`).then((r) => r.data.data),
 };
+
+export const aiApi = {
+  status: () => apiClient.get('/ai/status').then((r) => r.data.data),
+  getConversation: (tripId) =>
+    apiClient.get(`/ai/trips/${tripId}/conversation`).then((r) => r.data.data),
+  clearConversation: (tripId) =>
+    apiClient.delete(`/ai/trips/${tripId}/conversation`).then((r) => r.data.data),
+  chat: (tripId, message) =>
+    apiClient.post(`/ai/trips/${tripId}/chat`, { message }).then((r) => r.data.data),
+  getInsights: (tripId) =>
+    apiClient.get(`/ai/trips/${tripId}/insights`).then((r) => r.data.data),
+  generateSummary: (tripId) =>
+    apiClient.post(`/ai/trips/${tripId}/summary`).then((r) => r.data.data),
+  suggestExpense: (payload) =>
+    apiClient.post('/ai/suggest-expense', payload).then((r) => r.data.data),
+  checkDuplicate: (tripId, payload) =>
+    apiClient.post(`/ai/trips/${tripId}/check-duplicate`, payload).then((r) => r.data.data),
+  searchExpenses: (tripId, query) =>
+    apiClient.post(`/ai/trips/${tripId}/search-expenses`, { query }).then((r) => r.data.data),
+};

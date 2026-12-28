@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, Camera, Check, Globe, IndianRupee, Users, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Globe, IndianRupee, Sparkles, Users, X } from 'lucide-react';
 import { useTrips } from '../../context/TripContext';
-import { expenseApi, extractApiErrorMessage } from '../../services/api';
+import { aiApi, expenseApi, extractApiErrorMessage } from '../../services/api';
 import {
   SUPPORTED_CURRENCIES,
   calculateEqualSplit,
@@ -15,7 +15,7 @@ import {
 const CATEGORIES = ['Stay', 'Food', 'Transport', 'Activities', 'Shopping'];
 
 export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
-  const { trips, computedByTrip, user, editingExpense, addExpense, updateExpense, loadTrips, showToast } = useTrips();
+  const { trips, computedByTrip, user, isPreviewMode, editingExpense, addExpense, updateExpense, loadTrips, showToast } = useTrips();
   const isEditing = Boolean(editingExpense);
   const fileInputRef = useRef(null);
 
@@ -33,6 +33,9 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
   const [notes, setNotes] = useState('');
   const [scanningReceipt, setScanningReceipt] = useState(false);
   const [ocrNotice, setOcrNotice] = useState('');
+  const [lastOcrRawText, setLastOcrRawText] = useState('');
+  const [suggestingAi, setSuggestingAi] = useState(false);
+  const [duplicateMatches, setDuplicateMatches] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [conflictDetected, setConflictDetected] = useState(false);
   const [error, setError] = useState('');
@@ -57,6 +60,8 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
     if (!isOpen) return;
     setError('');
     setOcrNotice('');
+    setLastOcrRawText('');
+    setDuplicateMatches([]);
     setConflictDetected(false);
     if (editingExpense) {
       const origCurr = editingExpense.originalCurrency || 'INR';
@@ -186,6 +191,9 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
     setScanningReceipt(true);
     try {
       const parsed = await expenseApi.parseReceipt(file);
+      let nextTitle = parsed.extractedTitle || '';
+      let nextCategory = parsed.detectedCategory || category;
+
       if (parsed.extractedTitle) setTitle(parsed.extractedTitle);
       if (parsed.detectedCategory) setCategory(parsed.detectedCategory);
       if (parsed.extractedDate) setDate(parsed.extractedDate);
@@ -195,13 +203,36 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
       if (parsed.extractedAmountMajor) {
         setAmountInput(String(parsed.extractedAmountMajor));
       }
+      setLastOcrRawText(parsed.rawText || '');
+
+      // Optional free AI enhancement using extracted OCR text (editable before saving)
+      if (!isPreviewMode && parsed.rawText && typeof aiApi?.suggestExpense === 'function') {
+        try {
+          const enhanced = await aiApi.suggestExpense({
+            title: parsed.extractedTitle || '',
+            rawText: parsed.rawText,
+            amountMajor: parsed.extractedAmountMajor || null,
+          });
+          if (enhanced?.suggestedTitle) {
+            nextTitle = enhanced.suggestedTitle;
+            setTitle(enhanced.suggestedTitle);
+          }
+          if (enhanced?.suggestedCategory) {
+            nextCategory = enhanced.suggestedCategory;
+            setCategory(enhanced.suggestedCategory);
+          }
+        } catch {
+          // Keep deterministic OCR extraction intact if AI provider is temporarily unavailable
+        }
+      }
+
       const conf = parsed.confidence || 0;
       if (conf < 65 || !parsed.extractedAmountMajor) {
         setOcrNotice(
-          `Scanned with ${conf}% confidence. Please double-check the extracted title, amount, and currency before saving.`
+          `Scanned with ${conf}% confidence (${nextCategory}). Please review "${nextTitle || 'title'}" and amount before saving.`
         );
       } else {
-        setOcrNotice(`Receipt scanned (${conf}% confidence). Review details below before saving.`);
+        setOcrNotice(`Receipt scanned (${conf}% confidence · ${nextCategory}). Review details below before saving.`);
       }
       showToast(`Receipt scanned (${conf}% OCR confidence)`);
     } catch (err) {
@@ -209,6 +240,68 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
     } finally {
       setScanningReceipt(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  // Debounced deterministic duplicate check on backend when adding a new expense
+  useEffect(() => {
+    if (
+      !isOpen ||
+      isEditing ||
+      isPreviewMode ||
+      !selectedTrip?.id ||
+      !title.trim() ||
+      totalPaise <= 0 ||
+      typeof aiApi?.checkDuplicate !== 'function'
+    ) {
+      setDuplicateMatches([]);
+      return undefined;
+    }
+
+    const timer = setTimeout(() => {
+      aiApi
+        .checkDuplicate(selectedTrip.id, {
+          title: title.trim(),
+          amountPaise: totalPaise,
+          expenseDate: date,
+        })
+        .then((res) => {
+          setDuplicateMatches(res?.matches || []);
+        })
+        .catch(() => {});
+    }, 550);
+
+    return () => clearTimeout(timer);
+  }, [isOpen, isEditing, isPreviewMode, selectedTrip?.id, title, totalPaise, date]);
+
+  const handleAiSuggest = async () => {
+    if (suggestingAi) return;
+    if (!title.trim() && !notes.trim() && !lastOcrRawText) {
+      setError('Type a short description first (e.g. "Dinner at Baga") so AI can suggest title & category.');
+      return;
+    }
+    if (isPreviewMode) {
+      setOcrNotice('Sign in to use live TripMate AI categorization suggestions.');
+      return;
+    }
+    setError('');
+    setSuggestingAi(true);
+    try {
+      const suggestion = await aiApi.suggestExpense({
+        title: title.trim(),
+        notes: notes.trim(),
+        rawText: lastOcrRawText,
+        amountMajor: Number(amountInput) > 0 ? Number(amountInput) : null,
+      });
+      if (suggestion?.suggestedTitle) setTitle(suggestion.suggestedTitle);
+      if (suggestion?.suggestedCategory) setCategory(suggestion.suggestedCategory);
+      setOcrNotice(
+        `AI suggested "${suggestion.suggestedCategory}" (${suggestion.reason || 'review and edit anytime before saving'}).`
+      );
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'AI suggestion is temporarily unavailable.'));
+    } finally {
+      setSuggestingAi(false);
     }
   };
 
@@ -491,11 +584,33 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
                 </div>
               </div>
 
-              {/* Description */}
+              {/* Description + AI Smart Categorize */}
               <div>
-                <label className="ts-label" htmlFor="expense-title">
-                  Expense Description
-                </label>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <label className="ts-label" htmlFor="expense-title" style={{ marginBottom: 0 }}>
+                    Expense Description
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAiSuggest}
+                    disabled={suggestingAi}
+                    style={{
+                      border: '1px solid var(--border-subtle)',
+                      background: 'var(--surface-white)',
+                      color: 'var(--accent-terracotta)',
+                      borderRadius: 9999,
+                      padding: '4px 10px',
+                      fontSize: '0.73rem',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                    }}
+                  >
+                    <Sparkles size={12} />
+                    {suggestingAi ? 'Suggesting...' : 'AI Suggest Title & Category'}
+                  </button>
+                </div>
                 <input
                   id="expense-title"
                   className="ts-input"
@@ -803,6 +918,32 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
                   onChange={(e) => setNotes(e.target.value)}
                 />
               </div>
+
+              {duplicateMatches.length > 0 && (
+                <div
+                  role="note"
+                  style={{
+                    background: 'var(--accent-gold-soft)',
+                    border: '1px solid rgba(244, 193, 109, 0.45)',
+                    color: 'var(--ink-primary)',
+                    padding: '10px 13px',
+                    borderRadius: 12,
+                    fontSize: '0.8rem',
+                    display: 'grid',
+                    gap: 4,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: 'var(--accent-gold)' }}>
+                    <AlertTriangle size={14} />
+                    Possible duplicate expense detected
+                  </div>
+                  {duplicateMatches.map((m) => (
+                    <div key={m.expenseId} style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
+                      • “{m.title}” — {m.amountInr} on {m.date} ({m.reason})
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {error && (
                 <div

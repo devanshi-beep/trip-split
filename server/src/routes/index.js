@@ -8,6 +8,7 @@ import inviteRoutes from './inviteRoutes.js';
 import settlementRoutes from './settlementRoutes.js';
 import analyticsRoutes from './analyticsRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
+import aiRoutes from './aiRoutes.js';
 
 const router = Router();
 
@@ -20,5 +21,6 @@ router.use('/invites', inviteRoutes);
 router.use('/settlements', settlementRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/notifications', notificationRoutes);
+router.use('/ai', aiRoutes);
 
 export default router;

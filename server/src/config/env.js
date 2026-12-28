@@ -106,6 +106,14 @@ export const env = {
   RESEND_API_KEY: (process.env.RESEND_API_KEY || '').trim(),
   EMAIL_WEBHOOK_URL: (process.env.EMAIL_WEBHOOK_URL || '').trim(),
   EMAIL_FROM: (process.env.EMAIL_FROM || '').trim(),
+  AI_PROVIDER: (process.env.AI_PROVIDER || 'groq').trim().toLowerCase(),
+  GROQ_API_KEY: (process.env.GROQ_API_KEY || '').trim(),
+  GROQ_MODEL: (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim(),
+  GEMINI_API_KEY: (process.env.GEMINI_API_KEY || '').trim(),
+  GEMINI_MODEL: (process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite').trim(),
+  OLLAMA_BASE_URL: (process.env.OLLAMA_BASE_URL || 'http://localhost:11434').trim(),
+  OLLAMA_MODEL: (process.env.OLLAMA_MODEL || 'llama3.2').trim(),
+  AI_REQUEST_TIMEOUT_MS: Number(process.env.AI_REQUEST_TIMEOUT_MS) || 15000,
 };
 
 export function validateProductionEnv(targetEnv = env) {

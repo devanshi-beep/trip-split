@@ -1,16 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowRight,
   BarChart3,
+  Bot,
   CheckCircle2,
   Compass,
   Landmark,
   Mountain,
   Plus,
   Receipt,
+  RefreshCw,
   Sparkles,
   Trees,
   Umbrella,
@@ -25,6 +27,7 @@ import { AnimatedCounter } from '../components/ui/AnimatedCounter';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
 import { HERO_MEDIA } from '../data/destinations';
 import { useTrips } from '../context/TripContext';
+import { aiApi, extractApiErrorMessage } from '../services/api';
 import { formatPaise } from '../utils/currency';
 
 const CATEGORY_FILTERS = [
@@ -38,6 +41,7 @@ const CATEGORY_FILTERS = [
 export function DashboardPage() {
   const {
     user,
+    isAuthenticated,
     trips,
     expenses,
     completedSettlements,
@@ -52,6 +56,54 @@ export function DashboardPage() {
 
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [aiTripId, setAiTripId] = useState('');
+  const [aiInsights, setAiInsights] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiFetchError, setAiFetchError] = useState('');
+  const [aiRefreshKey, setAiRefreshKey] = useState(0);
+
+  useEffect(() => {
+    if (trips.length === 0) {
+      setAiTripId('');
+      return;
+    }
+    if (!aiTripId || !trips.some((t) => t.id === aiTripId)) {
+      setAiTripId(trips[0].id);
+    }
+  }, [trips, aiTripId]);
+
+  useEffect(() => {
+    let active = true;
+    if (
+      !aiTripId ||
+      isPreviewMode ||
+      !isAuthenticated ||
+      viewState !== 'ready' ||
+      typeof aiApi?.getInsights !== 'function'
+    ) {
+      return undefined;
+    }
+    setAiLoading(true);
+    setAiFetchError('');
+    aiApi
+      .getInsights(aiTripId)
+      .then((data) => {
+        if (!active) return;
+        setAiInsights(data);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAiFetchError(
+          extractApiErrorMessage(err, 'TripMate AI insights are temporarily unavailable.')
+        );
+      })
+      .finally(() => {
+        if (active) setAiLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [aiTripId, isPreviewMode, isAuthenticated, viewState, aiRefreshKey]);
 
   const filteredTrips = useMemo(() => {
     return trips.filter((t) => {
@@ -681,6 +733,191 @@ export function DashboardPage() {
               </div>
             </div>
           </section>
+
+          {/* Compact TripMate AI Insights & Budget Advisor */}
+          {trips.length > 0 && (
+            <section
+              aria-label="TripMate AI Insights"
+              style={{
+                background: 'var(--surface-white)',
+                borderRadius: 'var(--radius-xl)',
+                padding: 20,
+                boxShadow: 'var(--shadow-soft)',
+                border: '1px solid var(--border-medium)',
+                display: 'grid',
+                gap: 14,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 12,
+                      background: 'var(--btn-ink)',
+                      color: '#FFFFFF',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Bot size={18} />
+                  </span>
+                  <div>
+                    <h2 className="editorial-heading" style={{ fontSize: '1.2rem', fontWeight: 700 }}>
+                      TripMate AI Insights
+                    </h2>
+                    <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
+                      Free-tier AI spending observations &amp; budget warnings anchored to your ledger
+                    </p>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {trips.length > 1 && (
+                    <select
+                      aria-label="Select trip for AI dashboard insights"
+                      className="ts-select"
+                      style={{ width: 'auto', minWidth: 160, borderRadius: 9999 }}
+                      value={aiTripId}
+                      onChange={(e) => setAiTripId(e.target.value)}
+                    >
+                      {trips.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAiRefreshKey((k) => k + 1)}
+                    disabled={aiLoading || isPreviewMode}
+                    style={{
+                      border: '1px solid var(--border-subtle)',
+                      background: 'var(--surface-soft)',
+                      color: 'var(--ink-secondary)',
+                      borderRadius: 9999,
+                      padding: '7px 12px',
+                      fontSize: '0.76rem',
+                      fontWeight: 600,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                    }}
+                  >
+                    <RefreshCw size={12} />
+                    {aiLoading ? 'Analyzing...' : 'Refresh'}
+                  </button>
+                  <Link
+                    to={aiTripId ? `/assistant?tripId=${aiTripId}` : '/assistant'}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      borderRadius: 'var(--radius-pill)',
+                      background: 'var(--accent-terracotta)',
+                      color: '#FFFFFF',
+                      padding: '8px 14px',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                    }}
+                  >
+                    Open TripMate AI
+                    <ArrowRight size={14} />
+                  </Link>
+                </div>
+              </div>
+
+              {(aiFetchError || aiInsights?.aiError) && (
+                <div
+                  style={{
+                    background: 'var(--accent-gold-soft)',
+                    color: 'var(--accent-gold)',
+                    borderRadius: 12,
+                    padding: '9px 13px',
+                    fontSize: '0.8rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span>{aiFetchError || aiInsights.aiError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAiRefreshKey((k) => k + 1)}
+                    style={{
+                      border: 'none',
+                      background: 'var(--surface-white)',
+                      color: 'var(--ink-primary)',
+                      borderRadius: 9999,
+                      padding: '4px 10px',
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                    }}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {aiInsights?.advisor ? (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ background: 'var(--surface-soft)', borderRadius: 14, padding: 14, display: 'grid', gap: 6 }}>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-terracotta)' }}>
+                      SPENDING SNAPSHOT
+                    </div>
+                    <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                      {aiInsights.advisor.headline}
+                    </div>
+                    {aiInsights.advisor.spendingInsights?.[0] && (
+                      <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                        {aiInsights.advisor.spendingInsights[0]}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ background: 'var(--surface-soft)', borderRadius: 14, padding: 14, display: 'grid', gap: 6 }}>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-success)' }}>
+                      BUDGET &amp; SETTLEMENTS
+                    </div>
+                    <div style={{ fontSize: '0.81rem', color: 'var(--ink-primary)' }}>
+                      {aiInsights.advisor.budgetAdvice || 'No budget warning triggered.'}
+                    </div>
+                    {aiInsights.advisor.settlementHighlight && (
+                      <div style={{ fontSize: '0.79rem', color: 'var(--ink-secondary)' }}>
+                        {aiInsights.advisor.settlementHighlight}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div style={{ fontSize: '0.83rem', color: 'var(--ink-secondary)' }}>
+                  {isPreviewMode
+                    ? 'Sign in to unlock live TripMate AI spending analysis, budget warnings, and settlement explanations.'
+                    : aiLoading
+                    ? 'Analyzing your trip ledger...'
+                    : 'Click Open TripMate AI to chat with your trip expenses, budgets, and minimum settlement plan.'}
+                </div>
+              )}
+            </section>
+          )}
 
           {/* Interactive Spend Breakdown & Recent Group Activity */}
           <section

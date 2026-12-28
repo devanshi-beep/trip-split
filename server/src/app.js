@@ -136,10 +136,25 @@ export function createApp({
     },
   });
 
+  const aiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: nodeEnv === 'test' ? 500 : 35,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'Too many TripMate AI requests. Please pause briefly to stay within free-tier limits.',
+      },
+    },
+  });
+
   app.use('/api', apiLimiter);
   app.use('/api/auth', authLimiter);
   app.use('/api/expenses/parse-receipt', ocrLimiter);
   app.use('/api/invites', inviteLimiter);
+  app.use('/api/ai', aiLimiter);
   app.use('/api', apiRoutes);
 
   app.use(notFoundHandler);

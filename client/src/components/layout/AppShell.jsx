@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeftRight,
   BarChart3,
+  Bot,
   Compass,
   Home,
   LogOut,
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { to: '/expenses', label: 'Expenses', icon: Receipt },
   { to: '/settlements', label: 'Settlements', icon: ArrowLeftRight },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+  { to: '/assistant', label: 'TripMate AI', icon: Bot },
   { to: '/profile', label: 'Profile & Settings', icon: Settings },
 ];
 

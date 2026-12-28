@@ -36,6 +36,11 @@ const ProfileSettingsPage = lazy(() =>
     default: m.ProfileSettingsPage,
   }))
 );
+const TripMateAiPage = lazy(() =>
+  import('./pages/TripMateAiPage').then((m) => ({
+    default: m.TripMateAiPage,
+  }))
+);
 
 function RouteFallback() {
   return (
@@ -114,6 +119,14 @@ export function AppRoutes() {
           element={
             <ProtectedRoute>
               <AnalyticsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/assistant"
+          element={
+            <ProtectedRoute>
+              <TripMateAiPage />
             </ProtectedRoute>
           }
         />

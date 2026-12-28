@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Bot, Plus, Search, X } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { ExpenseTimelineRow } from '../components/expenses/ExpenseTimelineRow';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
 import { useTrips } from '../context/TripContext';
-import { extractApiErrorMessage } from '../services/api';
+import { aiApi, extractApiErrorMessage } from '../services/api';
 import { formatPaise } from '../utils/currency';
+import { normalizeExpense } from '../utils/normalizers';
 
 const CATEGORIES = ['All', 'Stay', 'Food', 'Transport', 'Activities', 'Shopping'];
 
@@ -13,6 +14,7 @@ export function ExpensesPage() {
   const {
     trips,
     expenses,
+    isPreviewMode,
     viewState,
     setViewState,
     simulateRefresh,
@@ -29,6 +31,10 @@ export function ExpensesPage() {
   const [selectedPayerId, setSelectedPayerId] = useState('all');
   const [selectedSplitMode, setSelectedSplitMode] = useState('all');
   const [sortBy, setSortBy] = useState('date_desc');
+  const [aiQuery, setAiQuery] = useState('');
+  const [aiSearching, setAiSearching] = useState(false);
+  const [aiSearchResult, setAiSearchResult] = useState(null);
+  const [aiSearchError, setAiSearchError] = useState('');
 
   const tripMap = useMemo(() => new Map(trips.map((t) => [t.id, t])), [trips]);
 
@@ -76,6 +82,36 @@ export function ExpensesPage() {
       showToast(extractApiErrorMessage(err, 'Could not delete expense'), 'error');
     }
   };
+
+  const targetAiTripId = selectedTripId !== 'all' ? selectedTripId : trips[0]?.id || '';
+
+  const handleAiSearch = async (e) => {
+    e.preventDefault();
+    const q = aiQuery.trim();
+    if (!q || !targetAiTripId || aiSearching) return;
+    if (isPreviewMode) {
+      setAiSearchError('Sign in to search live trip expenses with TripMate AI.');
+      return;
+    }
+    setAiSearching(true);
+    setAiSearchError('');
+    try {
+      const res = await aiApi.searchExpenses(targetAiTripId, q);
+      setAiSearchResult({
+        ...res,
+        normalizedExpenses: (res.expenses || []).map(normalizeExpense),
+      });
+    } catch (err) {
+      setAiSearchError(extractApiErrorMessage(err, 'AI smart search is temporarily unavailable.'));
+    } finally {
+      setAiSearching(false);
+    }
+  };
+
+  const activeExpensesList = aiSearchResult ? aiSearchResult.normalizedExpenses : filtered;
+  const activeTotalPaise = aiSearchResult
+    ? aiSearchResult.totalMatchedPaise
+    : filteredTotalPaise;
 
   return (
     <AppShell
@@ -238,9 +274,116 @@ export function ExpensesPage() {
                 </button>
               ))}
             </div>
+
+            {/* Natural-Language AI Search Bar */}
+            {trips.length > 0 && (
+              <form
+                onSubmit={handleAiSearch}
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                  alignItems: 'center',
+                  paddingTop: 6,
+                  borderTop: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div style={{ position: 'relative', flex: '1 1 260px' }}>
+                  <Bot
+                    size={15}
+                    style={{
+                      position: 'absolute',
+                      left: 14,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: 'var(--accent-terracotta)',
+                    }}
+                  />
+                  <input
+                    type="text"
+                    aria-label="Natural-language AI expense search"
+                    className="ts-input"
+                    style={{ paddingLeft: 38, borderRadius: 9999 }}
+                    placeholder={`Ask AI in ${tripMap.get(targetAiTripId)?.title || 'trip'}: e.g. "food expenses above ₹500" or "paid by Rahul"`}
+                    value={aiQuery}
+                    onChange={(e) => setAiQuery(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={aiSearching || !aiQuery.trim()}
+                  style={{
+                    border: 'none',
+                    borderRadius: 9999,
+                    background: 'var(--btn-ink)',
+                    color: '#FFFFFF',
+                    padding: '9px 16px',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  {aiSearching ? 'Searching...' : 'AI Smart Search'}
+                </button>
+                {aiSearchResult && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAiSearchResult(null);
+                      setAiQuery('');
+                      setAiSearchError('');
+                    }}
+                    style={{
+                      border: '1px solid var(--border-medium)',
+                      borderRadius: 9999,
+                      background: 'var(--surface-white)',
+                      color: 'var(--ink-secondary)',
+                      padding: '8px 13px',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                    }}
+                  >
+                    <X size={13} />
+                    Clear AI Filter
+                  </button>
+                )}
+              </form>
+            )}
+
+            {aiSearchError && (
+              <div style={{ fontSize: '0.8rem', color: 'var(--accent-danger)', fontWeight: 600 }}>
+                {aiSearchError}
+              </div>
+            )}
+
+            {aiSearchResult && (
+              <div
+                role="status"
+                style={{
+                  background: 'var(--surface-white)',
+                  borderRadius: 12,
+                  padding: '9px 14px',
+                  fontSize: '0.81rem',
+                  color: 'var(--ink-primary)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                }}
+              >
+                <span>
+                  <strong>TripMate AI Filter:</strong> {aiSearchResult.interpretation}
+                </span>
+                <span className="tabular-nums" style={{ fontWeight: 700, color: 'var(--accent-terracotta)' }}>
+                  {aiSearchResult.count} matches · {formatPaise(activeTotalPaise)}
+                </span>
+              </div>
+            )}
           </div>
 
-          {filtered.length === 0 ? (
+          {activeExpensesList.length === 0 ? (
             <EmptyState
               title="No expenses match these filters"
               description="Clear your search or log a new expense to get started."
@@ -252,11 +395,13 @@ export function ExpensesPage() {
                 setSelectedPayerId('all');
                 setSelectedSplitMode('all');
                 setSortBy('date_desc');
+                setAiSearchResult(null);
+                setAiQuery('');
               }}
             />
           ) : (
             <div style={{ display: 'grid', gap: 12 }}>
-              {filtered.map((exp) => {
+              {activeExpensesList.map((exp) => {
                 const trip = tripMap.get(exp.tripId);
                 return (
                   <ExpenseTimelineRow

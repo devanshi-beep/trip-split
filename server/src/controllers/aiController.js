@@ -45,6 +45,7 @@ export const postTripChat = asyncHandler(async (req, res) => {
     tripId: req.params.tripId,
     user: req.user,
     message: req.body.message,
+    regenerate: Boolean(req.body.regenerate),
   });
   res.status(200).json({
     success: true,

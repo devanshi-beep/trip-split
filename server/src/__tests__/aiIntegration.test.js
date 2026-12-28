@@ -292,11 +292,36 @@ describe('TripMate AI — Provider Abstraction, Security, Grounding & Features',
     const sentBody = JSON.parse(reqInit.body);
     expect(sentBody.messages[0].content).toContain('₹7,200');
     expect(sentBody.messages[0].content).toContain('₹2,400');
+    expect(sentBody.messages[0].content).toContain('RESPONSE STRUCTURE & FORMATTING RULES');
 
     // History persists per user and can be retrieved & cleared independently
     const convRes = await diya.agent.get(`/api/ai/trips/${tripId}/conversation`);
     expect(convRes.status).toBe(200);
     expect(convRes.body.data.messages).toHaveLength(2);
+
+    // Regenerating the last response replaces the assistant turn without duplicating user messages
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        mockJsonResponse({
+          model: 'openai/gpt-oss-20b',
+          choices: [
+            {
+              message: {
+                content: '### Settlement Breakdown\n\n| Member | Net |\n|---|---:|\n| **Diya** | **-₹2,400** |',
+              },
+            },
+          ],
+        })
+      )
+    );
+    const regenRes = await diya.agent.post(`/api/ai/trips/${tripId}/chat`).send({
+      message: 'Why do I owe Aarav money?',
+      regenerate: true,
+    });
+    expect(regenRes.status).toBe(200);
+    expect(regenRes.body.data.messages).toHaveLength(2);
+    expect(regenRes.body.data.reply.content).toContain('### Settlement Breakdown');
 
     const aaravConv = await aarav.agent.get(`/api/ai/trips/${tripId}/conversation`);
     expect(aaravConv.body.data.messages).toHaveLength(0);

@@ -14,6 +14,7 @@ export const aiChatBodySchema = z.object({
     .trim()
     .min(1, 'Please enter a message for TripMate AI')
     .max(1000, 'Prompt must be 1000 characters or fewer'),
+  regenerate: z.boolean().optional(),
 });
 
 export const aiSuggestExpenseBodySchema = z.object({

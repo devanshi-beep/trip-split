@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { TripProvider } from '../context/TripContext';
 import { TripMateAiPage } from '../pages/TripMateAiPage';
+import { AiMarkdownMessage, normalizeStreamingMarkdown } from '../components/ai/AiMarkdownMessage';
 import { ExpensesPage } from '../pages/ExpensesPage';
 import { AddExpenseModal } from '../components/expenses/AddExpenseModal';
 import {
@@ -263,5 +264,115 @@ describe('TripMate AI Frontend Integration', () => {
       await screen.findByText(/Filtered Stay expenses above ₹5,000/i)
     ).toBeInTheDocument();
     expect(screen.getByText(/1 matches/i)).toBeInTheDocument();
+  });
+
+  it('renders ChatGPT-style Markdown (headings, GFM tables, lists, code blocks), sanitizes unsafe HTML, and supports message actions', async () => {
+    const user = userEvent.setup();
+    const copySpy = vi.spyOn(navigator.clipboard, 'writeText');
+
+    const richMarkdownReply = [
+      '## Trip Spending Summary',
+      '',
+      'Your group spent **₹18,500** across all logged bills.',
+      '',
+      '- **Food:** ₹7,000',
+      '- **Stay:** ₹8,000',
+      '',
+      '### Settlement Breakdown',
+      '',
+      '| Member | Amount | Status |',
+      '|---|---:|---|',
+      '| Rahul | ₹500 | Pending |',
+      '| Aman | ₹0 | Settled |',
+      '',
+      '```js',
+      'const paise = 50000;',
+      '```',
+      '',
+      '<script>alert("xss")</script>',
+      '',
+      '[Bad Link](javascript:alert(1)) [Safe Link](https://trip-split-three-gamma.vercel.app)',
+    ].join('\n');
+
+    aiApi.chat
+      .mockResolvedValueOnce({
+        provider: 'groq',
+        model: 'openai/gpt-oss-20b',
+        messages: [
+          { id: 'u-msg-1', role: 'user', content: 'Show structured spending & settlements' },
+          {
+            id: 'a-msg-1',
+            role: 'assistant',
+            content: richMarkdownReply,
+            meta: { provider: 'groq', model: 'openai/gpt-oss-20b' },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        provider: 'groq',
+        model: 'openai/gpt-oss-20b',
+        messages: [
+          { id: 'u-msg-1', role: 'user', content: 'Show structured spending & settlements' },
+          {
+            id: 'a-msg-2',
+            role: 'assistant',
+            content: '### Regenerated Reply\n\nAll balances equal **₹0**.',
+            meta: { provider: 'groq', model: 'openai/gpt-oss-20b' },
+          },
+        ],
+      });
+
+    render(
+      <MemoryRouter initialEntries={['/assistant']}>
+        <TripProvider>
+          <TripMateAiPage />
+        </TripProvider>
+      </MemoryRouter>
+    );
+
+    const input = await screen.findByLabelText(/Ask TripMate AI/i);
+    await user.type(input, 'Show structured spending & settlements');
+    await user.click(screen.getByRole('button', { name: /Send question/i }));
+
+    // Structured Markdown headings, bold financial total, table & syntax-highlighted code
+    expect(await screen.findByRole('heading', { name: /Trip Spending Summary/i })).toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getByText('Rahul')).toBeInTheDocument();
+    expect(screen.getByText('₹500')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copy js code/i })).toBeInTheDocument();
+    const highlightedCode = document.querySelector('code.hljs');
+    expect(highlightedCode).not.toBeNull();
+    expect(highlightedCode.textContent).toContain('const paise = 50000;');
+
+    // Sanitizes unsafe script tags and javascript: links
+    expect(document.querySelector('script')).toBeNull();
+    expect(document.querySelector('a[href^="javascript:"]')).toBeNull();
+    expect(screen.getByRole('link', { name: /Safe Link/i })).toHaveAttribute(
+      'href',
+      'https://trip-split-three-gamma.vercel.app'
+    );
+
+    // Subtle message actions: Copy, Like, Dislike, Regenerate
+    await user.click(screen.getByRole('button', { name: /Copy response/i }));
+    expect(copySpy).toHaveBeenCalledWith(richMarkdownReply);
+    expect(screen.getByText('Copied')).toBeInTheDocument();
+
+    const likeBtn = screen.getByRole('button', { name: /^Like response$/i });
+    await user.click(likeBtn);
+    expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: /Regenerate response/i }));
+    expect(aiApi.chat).toHaveBeenLastCalledWith('t1', 'Show structured spending & settlements', {
+      regenerate: true,
+    });
+    expect(await screen.findByRole('heading', { name: /Regenerated Reply/i })).toBeInTheDocument();
+
+    // Streaming unclosed fence helper auto-closes incomplete blocks safely
+    const closedStream = normalizeStreamingMarkdown('```json\n{"total": 500', true);
+    expect(closedStream.endsWith('```')).toBe(true);
+
+    // Smoke-render direct AiMarkdownMessage with incomplete streaming chunk
+    render(<AiMarkdownMessage content={'## Live\n```js\nconst x = 1'} isStreaming />);
+    expect(screen.getByRole('heading', { name: 'Live' })).toBeInTheDocument();
   });
 });

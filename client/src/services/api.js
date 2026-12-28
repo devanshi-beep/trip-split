@@ -118,8 +118,8 @@ export const aiApi = {
     apiClient.get(`/ai/trips/${tripId}/conversation`).then((r) => r.data.data),
   clearConversation: (tripId) =>
     apiClient.delete(`/ai/trips/${tripId}/conversation`).then((r) => r.data.data),
-  chat: (tripId, message) =>
-    apiClient.post(`/ai/trips/${tripId}/chat`, { message }).then((r) => r.data.data),
+  chat: (tripId, message, options = {}) =>
+    apiClient.post(`/ai/trips/${tripId}/chat`, { message, ...options }).then((r) => r.data.data),
   getInsights: (tripId) =>
     apiClient.get(`/ai/trips/${tripId}/insights`).then((r) => r.data.data),
   generateSummary: (tripId) =>

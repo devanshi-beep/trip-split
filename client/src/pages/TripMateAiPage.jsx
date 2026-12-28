@@ -4,15 +4,20 @@ import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   Bot,
+  Check,
+  Copy,
   FileText,
   RefreshCw,
   Send,
   ShieldCheck,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   Wallet,
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
+import { AiMarkdownMessage } from '../components/ai/AiMarkdownMessage';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
 import { useTrips } from '../context/TripContext';
 import { aiApi, extractApiErrorMessage } from '../services/api';
@@ -45,6 +50,9 @@ export function TripMateAiPage() {
   const [chatError, setChatError] = useState('');
   const [lastFailedMessage, setLastFailedMessage] = useState('');
   const [input, setInput] = useState('');
+  const [copiedMsgId, setCopiedMsgId] = useState(null);
+  const [feedbackByMsgId, setFeedbackByMsgId] = useState({});
+  const [regeneratingMsgId, setRegeneratingMsgId] = useState(null);
 
   const chatEndRef = useRef(null);
 
@@ -157,6 +165,68 @@ export function TripMateAiPage() {
   const handleSubmit = (e) => {
     e.preventDefault();
     sendPrompt(input);
+  };
+
+  const handleCopyMessage = (msg) => {
+    navigator.clipboard?.writeText(msg.content || '');
+    setCopiedMsgId(msg.id);
+    window.setTimeout(() => {
+      setCopiedMsgId((prev) => (prev === msg.id ? null : prev));
+    }, 1800);
+    showToast('Response copied');
+  };
+
+  const handleFeedback = (msgId, vote) => {
+    setFeedbackByMsgId((prev) => ({
+      ...prev,
+      [msgId]: prev[msgId] === vote ? null : vote,
+    }));
+  };
+
+  const handleRegenerateMessage = async (assistantIndex) => {
+    if (!activeTrip || sending || isPreviewMode) return;
+    const assistantMsg = messages[assistantIndex];
+    if (!assistantMsg || assistantMsg.role !== 'assistant') return;
+
+    let promptText = '';
+    for (let i = assistantIndex - 1; i >= 0; i -= 1) {
+      if (messages[i]?.role === 'user') {
+        promptText = messages[i].content;
+        break;
+      }
+    }
+    if (!promptText) return;
+
+    const isLatestAssistant = assistantIndex === messages.length - 1;
+    setChatError('');
+    setLastFailedMessage('');
+    setSending(true);
+    setRegeneratingMsgId(assistantMsg.id);
+
+    try {
+      const res = await aiApi.chat(activeTrip.id, promptText, {
+        regenerate: isLatestAssistant,
+      });
+      setMessages(res.messages || []);
+      if (res.provider || res.model) {
+        setAiStatus((prev) => ({
+          ...(prev || {}),
+          configured: true,
+          provider: res.provider,
+          model: res.model,
+        }));
+      }
+    } catch (err) {
+      const msg = extractApiErrorMessage(
+        err,
+        'AI service is temporarily unavailable. Please try again later.'
+      );
+      setChatError(msg);
+      setLastFailedMessage(promptText);
+    } finally {
+      setSending(false);
+      setRegeneratingMsgId(null);
+    }
   };
 
   const handleClearHistory = async () => {
@@ -390,40 +460,131 @@ export function TripMateAiPage() {
                   </div>
                 </div>
               ) : (
-                messages.map((msg) => {
+                messages.map((msg, msgIndex) => {
                   const isUser = msg.role === 'user';
+                  const isCopied = copiedMsgId === msg.id;
+                  const vote = feedbackByMsgId[msg.id] || null;
+
+                  if (isUser) {
+                    return (
+                      <motion.div
+                        key={msg.id}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        style={{
+                          justifySelf: 'end',
+                          maxWidth: '82%',
+                          background: 'var(--btn-ink)',
+                          color: '#FFFFFF',
+                          borderRadius: '18px 18px 4px 18px',
+                          padding: '10px 15px',
+                          fontSize: '0.89rem',
+                          lineHeight: 1.55,
+                          whiteSpace: 'pre-wrap',
+                          boxShadow: '0 8px 20px rgba(37, 99, 235, 0.24)',
+                        }}
+                      >
+                        {msg.content}
+                      </motion.div>
+                    );
+                  }
+
                   return (
-                    <motion.div
+                    <motion.article
                       key={msg.id}
                       initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
                       style={{
-                        justifySelf: isUser ? 'end' : 'start',
-                        maxWidth: '86%',
-                        background: isUser ? 'var(--btn-ink)' : 'var(--surface-soft)',
-                        color: isUser ? '#FFFFFF' : 'var(--ink-primary)',
-                        border: isUser ? 'none' : '1px solid var(--border-subtle)',
-                        borderRadius: isUser ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-                        padding: '12px 15px',
-                        fontSize: '0.88rem',
-                        lineHeight: 1.55,
-                        whiteSpace: 'pre-wrap',
+                        justifySelf: 'stretch',
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: 12,
+                        padding: '10px 4px',
+                        borderBottom: '1px solid rgba(147, 197, 253, 0.08)',
                       }}
                     >
-                      {msg.content}
-                      {!isUser && msg.meta?.model && (
-                        <div
-                          style={{
-                            marginTop: 6,
-                            fontSize: '0.68rem',
-                            color: 'var(--ink-muted)',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {msg.meta.provider} · {msg.meta.model}
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 28,
+                          height: 28,
+                          borderRadius: 10,
+                          background: 'rgba(240, 138, 85, 0.16)',
+                          border: '1px solid rgba(240, 138, 85, 0.35)',
+                          color: 'var(--accent-terracotta)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          marginTop: 2,
+                        }}
+                      >
+                        <Bot size={15} />
+                      </span>
+
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <AiMarkdownMessage
+                          content={msg.content}
+                          isStreaming={regeneratingMsgId === msg.id}
+                        />
+
+                        {/* Subtle ChatGPT-style Action Row */}
+                        <div className="ts-ai-action-row">
+                          <button
+                            type="button"
+                            className={`ts-ai-action-btn ${isCopied ? 'active' : ''}`}
+                            aria-label="Copy response"
+                            onClick={() => handleCopyMessage(msg)}
+                          >
+                            {isCopied ? <Check size={13} /> : <Copy size={13} />}
+                            <span>{isCopied ? 'Copied' : 'Copy'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ts-ai-action-btn"
+                            aria-label="Regenerate response"
+                            disabled={sending}
+                            onClick={() => handleRegenerateMessage(msgIndex)}
+                          >
+                            <RefreshCw size={13} />
+                            <span>
+                              {regeneratingMsgId === msg.id ? 'Regenerating...' : 'Regenerate'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`ts-ai-action-btn ${vote === 'like' ? 'active' : ''}`}
+                            aria-label="Like response"
+                            aria-pressed={vote === 'like'}
+                            onClick={() => handleFeedback(msg.id, 'like')}
+                          >
+                            <ThumbsUp size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className={`ts-ai-action-btn ${vote === 'dislike' ? 'active' : ''}`}
+                            aria-label="Dislike response"
+                            aria-pressed={vote === 'dislike'}
+                            onClick={() => handleFeedback(msg.id, 'dislike')}
+                          >
+                            <ThumbsDown size={13} />
+                          </button>
+
+                          {msg.meta?.model && (
+                            <span
+                              style={{
+                                marginLeft: 'auto',
+                                fontSize: '0.68rem',
+                                color: 'var(--ink-muted)',
+                                fontWeight: 600,
+                              }}
+                            >
+                              {msg.meta.provider} · {msg.meta.model}
+                            </span>
+                          )}
                         </div>
-                      )}
-                    </motion.div>
+                      </div>
+                    </motion.article>
                   );
                 })
               )}
@@ -433,19 +594,27 @@ export function TripMateAiPage() {
                   role="status"
                   style={{
                     justifySelf: 'start',
-                    background: 'var(--surface-soft)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: '18px 18px 18px 4px',
-                    padding: '10px 14px',
-                    fontSize: '0.82rem',
+                    padding: '10px 6px',
+                    fontSize: '0.83rem',
                     color: 'var(--ink-secondary)',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 8,
+                    gap: 10,
                   }}
                 >
-                  <Sparkles size={14} className="spin" />
-                  TripMate AI is analyzing your trip ledger...
+                  <span
+                    className="ts-ai-typing-dots"
+                    style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}
+                  >
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                  <span>
+                    {regeneratingMsgId
+                      ? 'Regenerating structured response...'
+                      : 'TripMate AI is analyzing your trip ledger...'}
+                  </span>
                 </div>
               )}
 
@@ -760,9 +929,7 @@ export function TripMateAiPage() {
 
               {summaryData?.summaryText ? (
                 <div style={{ display: 'grid', gap: 10 }}>
-                  <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--ink-secondary)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
-                    {summaryData.summaryText}
-                  </p>
+                  <AiMarkdownMessage content={summaryData.summaryText} />
                   {summaryData.highlights?.length > 0 && (
                     <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4, fontSize: '0.8rem', color: 'var(--ink-primary)' }}>
                       {summaryData.highlights.map((h, i) => (

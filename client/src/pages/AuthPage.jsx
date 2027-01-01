@@ -251,27 +251,27 @@ export function AuthPage({ mode = 'login' }) {
                 }}
               >
                 <Plane size={12} />
-                Group Expense &amp; UPI Ledger
+                Shared Trip Expenses
               </span>
-              <EditorialPassportSvg size={44} />
+              <EditorialPassportSvg size={40} />
             </div>
             <h2 className="editorial-heading" style={{ fontSize: '1.75rem', color: '#FFFFFF' }}>
               {isForgot ? (
                 <>
-                  Recover your <strong>ledger access</strong>
+                  Reset your <strong>password</strong>
                 </>
               ) : isSignup ? (
                 <>
-                  Start your shared <strong>travel ledger</strong>
+                  Split expenses with <strong>friends</strong>
                 </>
               ) : (
                 <>
-                  Welcome back, <strong>traveler</strong>
+                  Welcome <strong>back</strong>
                 </>
               )}
             </h2>
             <p style={{ margin: 0, fontSize: '0.9rem', color: 'rgba(255,255,255,0.86)', lineHeight: 1.55 }}>
-              Bring your own trip plans—Trip Split tracks every shared bill, group budget, and minimum UPI settlement cleanly.
+              Keep track of shared bills, check balances anytime, and settle up with simple UPI payments.
             </p>
           </div>
         </div>
@@ -533,8 +533,8 @@ export function AuthPage({ mode = 'login' }) {
               >
                 {submitting
                   ? isForgot
-                    ? 'Processing...'
-                    : 'Authenticating...'
+                    ? 'Please wait...'
+                    : 'Signing in...'
                   : isForgot
                   ? forgotStep === 'request'
                     ? 'Send Reset Link'

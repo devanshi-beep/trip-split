@@ -439,16 +439,16 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
                 >
                   {isEditing ? (
                     <>
-                      Edit <strong>Trip Expense</strong>
+                      Edit <strong>Expense</strong>
                     </>
                   ) : (
                     <>
-                      Log a <strong>Trip Expense</strong>
+                      Add an <strong>Expense</strong>
                     </>
                   )}
                 </h2>
                 <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-                  Stored in exact INR paise so every split balances to zero.
+                  Enter what was spent, who paid, and who shared it.
                 </p>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -567,7 +567,7 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
 
                 <div>
                   <label className="ts-label" htmlFor="expense-paid-by">
-                    Paid By
+                    Paid By (who spent the money)
                   </label>
                   <select
                     id="expense-paid-by"
@@ -767,7 +767,7 @@ export function AddExpenseModal({ isOpen, onClose, initialTripId }) {
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.9rem' }}>
                     <Users size={16} />
-                    Split Method (in ₹ INR)
+                    How to split (in ₹ INR)
                   </span>
 
                   <div

@@ -115,7 +115,7 @@ export function AppShell({
                 Trip Split
               </div>
               <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
-                Expense &amp; UPI Ledger
+                Shared trip expenses
               </div>
             </div>
           </Link>
@@ -187,10 +187,10 @@ export function AppShell({
           />
           <span>
             {realtimeConnected
-              ? 'Live Sync Active'
+              ? 'Live Updates On'
               : isPreviewMode
-              ? 'Local Preview Mode'
-              : 'Reconnecting Sync...'}
+              ? 'Preview Mode'
+              : 'Reconnecting...'}
           </span>
         </div>
 

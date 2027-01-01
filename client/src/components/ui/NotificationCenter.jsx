@@ -200,7 +200,7 @@ export function NotificationCenter() {
                   )}
                 </div>
                 <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
-                  In-app real-time updates &amp; reminders
+                  Trip updates and payment reminders
                 </div>
               </div>
 
@@ -267,7 +267,7 @@ export function NotificationCenter() {
                     fontSize: '0.82rem',
                   }}
                 >
-                  No notifications in this view right now.
+                  No notifications yet.
                 </div>
               ) : (
                 filteredNotifications.map((item) => {
@@ -375,7 +375,7 @@ export function NotificationCenter() {
                 onClick={() => setOpen(false)}
                 style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-terracotta)' }}
               >
-                Open Settlement Desk →
+                Open Settle Up →
               </Link>
               <Link
                 to="/profile"

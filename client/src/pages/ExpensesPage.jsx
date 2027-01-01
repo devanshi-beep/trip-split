@@ -120,7 +120,7 @@ export function ExpensesPage() {
           Trip <strong>Expenses</strong>
         </h1>
       }
-      subtitle="Inspect every bill, payer, and equal or custom split across trips."
+      subtitle="See every bill, who paid for it, and how it was split."
       headerActions={
         <button
           type="button"
@@ -147,8 +147,8 @@ export function ExpensesPage() {
       {viewState === 'error' && <ErrorState onRetry={simulateRefresh} />}
       {viewState === 'empty' && (
         <EmptyState
-          title="No expenses recorded yet"
-          description="Log your first hotel, flight, or chai bill to start splitting automatically."
+          title="No expenses yet"
+          description="Add your first expense to get started."
           actionLabel="Show Expenses"
           onAction={() => setViewState('ready')}
         />
@@ -385,8 +385,8 @@ export function ExpensesPage() {
 
           {activeExpensesList.length === 0 ? (
             <EmptyState
-              title="No expenses match these filters"
-              description="Clear your search or log a new expense to get started."
+              title="No expenses yet"
+              description="No expenses match your filters, or none have been added yet."
               actionLabel="Reset Filters"
               onAction={() => {
                 setSearch('');

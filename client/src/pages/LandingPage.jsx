@@ -29,29 +29,29 @@ const PLATFORM_METRICS = [
   {
     value: 100,
     formatter: (n) => `${n}%`,
-    label: 'Zero-Sum Balance Check',
-    detail: 'Member net balances always sum strictly to ₹0',
+    label: 'Exact Math',
+    detail: 'Every split adds up cleanly with zero rounding errors',
     bg: 'var(--bg-mint)',
   },
   {
     value: 8,
     formatter: (n) => String(n),
-    label: 'Supported Currencies',
-    detail: 'INR, USD, EUR, GBP, THB, AED, SGD & JPY converted cleanly',
+    label: 'Currencies',
+    detail: 'Add foreign bills and convert them straight to INR',
     bg: 'var(--bg-apricot)',
   },
   {
     value: 0,
     formatter: (n) => `${n} paise`,
-    label: 'Floating-Point Drift',
-    detail: 'All splits & totals computed strictly in integer paise',
+    label: 'Lost to Rounding',
+    detail: 'We calculate every bill down to the single paisa',
     bg: 'var(--bg-sage)',
   },
   {
     value: 15,
-    formatter: (n) => `≤ ${n}`,
-    label: 'Exact DP Group Size',
-    detail: 'Bitmask DP guarantees fewest payments mathematically',
+    formatter: (n) => `Up to ${n}`,
+    label: 'Fewest Payments',
+    detail: 'Combines group debts into as few UPI transfers as possible',
     bg: 'var(--bg-slate)',
   },
 ];
@@ -59,22 +59,22 @@ const PLATFORM_METRICS = [
 const HOW_IT_WORKS_STEPS = [
   {
     step: '01',
-    title: 'Create a Trip & Budget',
-    desc: 'Give your trip a title, add an optional destination label, set an overall group budget, and invite friends with a secure link.',
+    title: 'Create a trip',
+    desc: 'Name your trip, set an optional group budget, and share a link with the friends coming along.',
     bg: 'var(--bg-mint)',
     Visual: EditorialSuitcaseSvg,
   },
   {
     step: '02',
-    title: 'Log & Split Expenses',
-    desc: 'Record stays, meals, or transport in seconds, scan receipts with OCR, and split equally or with exact custom amounts.',
+    title: 'Add your expenses',
+    desc: 'Log hotels, food, or rides as you go. Split them equally or enter custom amounts per person.',
     bg: 'var(--bg-blush)',
     Visual: EditorialPassportSvg,
   },
   {
     step: '03',
-    title: 'Settle via Minimum UPI',
-    desc: 'See who owes whom, copy verified recipient UPI IDs with exact amounts, and record completed transfers in an audit log.',
+    title: 'Settle up over UPI',
+    desc: 'See clearly who owes whom, copy or scan the recipient UPI details, and mark payments as paid.',
     bg: 'var(--bg-slate)',
     Visual: HotAirBalloonSvg,
   },
@@ -82,9 +82,9 @@ const HOW_IT_WORKS_STEPS = [
 
 const PLATFORM_CAPABILITY_CHIPS = [
   '8 Currencies',
-  'Socket.IO Live Sync',
-  'Tesseract OCR Scan',
-  'Conflict Version Locks',
+  'Live Group Updates',
+  'Receipt Photo Scan',
+  'PDF & CSV Reports',
 ];
 
 export function LandingPage() {
@@ -279,48 +279,42 @@ export function LandingPage() {
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 8,
+                gap: 7,
                 width: 'fit-content',
-                padding: '8px 15px',
+                padding: '7px 14px',
                 borderRadius: 9999,
                 fontSize: '0.82rem',
-                fontWeight: 700,
+                fontWeight: 600,
               }}
             >
-              <Sparkles size={14} color="#F6C8A0" />
-              Group Expense &amp; Minimum UPI Settlement Platform
+              <Sparkles size={14} color="#F29B6E" />
+              Shared trip expenses made clear
             </span>
 
             <h1
               className="editorial-heading"
               style={{
-                fontSize: 'clamp(2.15rem, 5vw, 4.2rem)',
+                fontSize: 'clamp(2.25rem, 5vw, 4.1rem)',
                 color: '#FFFFFF',
                 lineHeight: 1.08,
               }}
             >
-              Travel Together.{' '}
-              <strong
-                style={{
-                  background: 'linear-gradient(135deg, #FFFFFF 0%, #93C5FD 55%, #F6AD7B 100%)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                }}
-              >
-                Split Smarter.
+              Split expenses.{' '}
+              <strong style={{ color: '#F29B6E' }}>
+                Keep things simple.
               </strong>
             </h1>
 
             <p
               style={{
                 margin: 0,
-                fontSize: '1.08rem',
+                fontSize: '1.06rem',
                 lineHeight: 1.65,
-                color: 'rgba(255, 255, 255, 0.88)',
-                maxWidth: 530,
+                color: 'rgba(241, 245, 249, 0.86)',
+                maxWidth: 510,
               }}
             >
-              Every shared trip has expenses. Trip Split makes tracking, splitting and settling them effortless.
+              Track who paid during your trip, split bills fairly, and settle up with your friends in just a few UPI payments.
             </p>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 4 }}>
@@ -340,9 +334,9 @@ export function LandingPage() {
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, paddingTop: 6 }}>
               {[
-                'Plan your own route',
-                'Integer-paise accuracy',
-                'Minimum UPI settlements',
+                'Plan your own way',
+                'No rounding mistakes',
+                'Easy UPI settle up',
               ].map((item) => (
                 <span
                   key={item}
@@ -355,52 +349,30 @@ export function LandingPage() {
                     color: 'rgba(255,255,255,0.9)',
                   }}
                 >
-                  <CheckCircle2 size={16} color="#8CE0BF" />
+                  <CheckCircle2 size={16} color="#34D399" />
                   {item}
                 </span>
               ))}
             </div>
           </motion.div>
 
-          {/* Right Decorative Travel Showcase + Live Settlement Preview */}
+          {/* Right Travel Showcase + Clean Settlement Preview */}
           <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 24 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.12 }}
-            style={{ position: 'relative', display: 'grid', gap: 16 }}
+            transition={{ duration: 0.45, delay: 0.08 }}
+            style={{ position: 'relative', display: 'grid', gap: 14 }}
           >
-            {/* Floating Flight Ledger Badge */}
-            <motion.div
-              animate={shouldReduceMotion ? {} : { y: [0, -7, 0] }}
-              transition={{ duration: 4.4, repeat: Infinity, ease: 'easeInOut' }}
-              className="glass-panel"
-              style={{
-                justifySelf: 'end',
-                borderRadius: 9999,
-                padding: '8px 16px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                fontSize: '0.82rem',
-                fontWeight: 700,
-                color: 'var(--ink-primary)',
-              }}
-            >
-              <Plane size={15} color="var(--accent-terracotta)" />
-              4 Friends · Settled in Just 2 Transfers
-            </motion.div>
-
-            {/* Decorative Group Travel Card */}
             <div
               className="framed-illustration photo-zoom-container"
               style={{
                 borderRadius: 'var(--radius-xl)',
-                boxShadow: '0 24px 60px rgba(0, 0, 0, 0.35)',
+                boxShadow: 'var(--shadow-float)',
               }}
             >
               <SmartImage
                 src={HERO_MEDIA.groupTravel}
-                alt="Decorative photograph of friends traveling together"
+                alt="Friends on a group trip"
                 fallbackVariant="coastal"
                 priority
                 height={292}
@@ -410,7 +382,7 @@ export function LandingPage() {
                 style={{
                   position: 'absolute',
                   inset: 0,
-                  background: 'linear-gradient(180deg, transparent 48%, rgba(11, 21, 38, 0.86) 100%)',
+                  background: 'linear-gradient(180deg, transparent 48%, rgba(11, 18, 32, 0.88) 100%)',
                   pointerEvents: 'none',
                 }}
               />
@@ -428,9 +400,9 @@ export function LandingPage() {
                 }}
               >
                 <div>
-                  <div style={{ fontSize: '0.76rem', opacity: 0.88 }}>Shared Group Ledger</div>
-                  <div style={{ fontFamily: 'var(--font-serif)', fontWeight: 700, fontSize: '1.15rem' }}>
-                    Your trip, your pace—zero spreadsheet clutter
+                  <div style={{ fontSize: '0.76rem', opacity: 0.88 }}>Group Expense Tracker</div>
+                  <div style={{ fontFamily: 'var(--font-serif)', fontWeight: 700, fontSize: '1.12rem' }}>
+                    One shared list — no messy spreadsheets
                   </div>
                 </div>
                 <span
@@ -448,10 +420,8 @@ export function LandingPage() {
               </div>
             </div>
 
-            {/* Glassmorphic Settlement Route Preview Card */}
-            <motion.div
-              animate={shouldReduceMotion ? {} : { y: [0, 6, 0] }}
-              transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
+            {/* Clean Settlement Route Preview Card */}
+            <div
               className="glass-panel"
               style={{
                 borderRadius: 'var(--radius-lg)',
@@ -469,11 +439,11 @@ export function LandingPage() {
                   fontWeight: 600,
                 }}
               >
-                <span>Optimal Bitmask DP Settlement Plan</span>
-                <span style={{ color: 'var(--accent-success)' }}>Verified Zero-Sum</span>
+                <span>Suggested Settlement</span>
+                <span style={{ color: 'var(--accent-success)' }}>4 friends · 2 payments</span>
               </div>
               <RouteConnector fromLabel="Meera" toLabel="Aarav · ₹3,150" />
-            </motion.div>
+            </div>
           </motion.div>
         </div>
       </section>
@@ -562,11 +532,11 @@ export function LandingPage() {
               How It Works
             </span>
             <h2 className="editorial-heading" style={{ fontSize: 'clamp(1.85rem, 3.1vw, 2.55rem)', marginTop: 6 }}>
-              Simple expense clarity in <strong>three steps</strong>
+              Easy expense tracking in <strong>three steps</strong>
             </h2>
           </div>
           <p style={{ margin: 0, maxWidth: 430, color: 'var(--ink-secondary)', fontSize: '0.94rem', lineHeight: 1.55 }}>
-            You choose where, when, and how your group travels—Trip Split keeps the budget, bills, and settlements effortless.
+            You decide where and how you travel—Trip Split simply keeps track of what everyone paid and owes.
           </p>
         </motion.div>
 
@@ -574,66 +544,48 @@ export function LandingPage() {
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 270px), 1fr))',
-            gap: 20,
+            gap: 18,
           }}
         >
-          {HOW_IT_WORKS_STEPS.map(({ step, title, desc, bg, Visual }, idx) => (
-            <motion.div
+          {HOW_IT_WORKS_STEPS.map(({ step, title, desc, Visual }) => (
+            <div
               key={step}
-              initial={shouldReduceMotion ? false : { y: 12 }}
-              whileInView={{ y: 0 }}
-              viewport={{ once: true, amount: 0.05 }}
-              transition={{ duration: 0.38, delay: idx * 0.08 }}
-              whileHover={shouldReduceMotion ? undefined : { y: -4 }}
+              className="landing-card-surface"
               style={{
-                background: bg,
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-xl)',
-                padding: 16,
-                boxShadow: 'var(--shadow-card)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 14,
               }}
             >
-              <div
-                style={{
-                  background: 'var(--surface-white)',
-                  borderRadius: 'var(--radius-lg)',
-                  padding: 22,
-                  height: '100%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 14,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span
-                    style={{
-                      fontFamily: 'var(--font-serif)',
-                      fontWeight: 700,
-                      fontSize: '0.92rem',
-                      padding: '5px 12px',
-                      borderRadius: 9999,
-                      background: 'var(--bg-canvas)',
-                      border: '1px solid var(--border-subtle)',
-                      color: 'var(--accent-terracotta)',
-                    }}
-                  >
-                    Step {step}
-                  </span>
-                  <Visual size={48} />
-                </div>
-                <h3 className="editorial-heading" style={{ fontSize: '1.25rem', fontWeight: 700 }}>
-                  {title}
-                </h3>
-                <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--ink-secondary)', lineHeight: 1.58 }}>
-                  {desc}
-                </p>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span
+                  style={{
+                    fontFamily: 'var(--font-serif)',
+                    fontWeight: 700,
+                    fontSize: '0.88rem',
+                    padding: '4px 11px',
+                    borderRadius: 9999,
+                    background: 'var(--bg-canvas)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--accent-terracotta)',
+                  }}
+                >
+                  Step {step}
+                </span>
+                <Visual size={44} />
               </div>
-            </motion.div>
+              <h3 className="editorial-heading" style={{ fontSize: '1.22rem', fontWeight: 700 }}>
+                {title}
+              </h3>
+              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--ink-secondary)', lineHeight: 1.58 }}>
+                {desc}
+              </p>
+            </div>
           ))}
         </div>
       </section>
 
-      {/* Asymmetric Bento Feature Showcase */}
+      {/* Feature Showcase */}
       <section
         id="features"
         style={{
@@ -663,69 +615,62 @@ export function LandingPage() {
                 color: 'var(--accent-terracotta)',
               }}
             >
-              Platform Capabilities
+              Features
             </span>
             <h2 className="editorial-heading" style={{ fontSize: 'clamp(1.85rem, 3.1vw, 2.55rem)', marginTop: 6 }}>
-              Engineered for <strong>real travel groups</strong>
+              Built for <strong>real group trips</strong>
             </h2>
           </div>
           <p style={{ margin: 0, maxWidth: 420, color: 'var(--ink-secondary)', fontSize: '0.93rem', lineHeight: 1.55 }}>
-            Built like a modern financial ledger so every rupee, share, and UPI transfer adds up with zero surprises.
+            Clear numbers, simple splits, and easy UPI payments—without confusing terms.
           </p>
         </div>
 
         <div className="landing-bento-grid">
-          {/* Card 1 (Wide Anchor): True Minimum-Payment Solver */}
-          <motion.article
-            initial={shouldReduceMotion ? false : { y: 12 }}
-            whileInView={{ y: 0 }}
-            viewport={{ once: true, amount: 0.05 }}
-            transition={{ duration: 0.35 }}
+          {/* Card 1: Fewer Payments */}
+          <article
             className="landing-bento-wide landing-card-surface"
             style={{
-              background:
-                'linear-gradient(145deg, rgba(24, 41, 69, 0.96) 0%, rgba(14, 24, 41, 0.98) 100%)',
-              borderColor: 'rgba(240, 138, 85, 0.28)',
+              borderColor: 'rgba(232, 122, 70, 0.28)',
               display: 'grid',
-              gap: 18,
+              gap: 16,
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               <span
                 style={{
-                  padding: '5px 12px',
+                  padding: '4px 11px',
                   borderRadius: 9999,
-                  background: 'rgba(240, 138, 85, 0.14)',
-                  border: '1px solid rgba(240, 138, 85, 0.32)',
+                  background: 'var(--accent-terracotta-soft)',
                   color: 'var(--accent-terracotta)',
                   fontSize: '0.76rem',
                   fontWeight: 700,
                 }}
               >
-                Bitmask Dynamic Programming
+                Smart Settlements
               </span>
               <span
                 style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 13,
-                  background: 'rgba(240, 138, 85, 0.16)',
+                  width: 38,
+                  height: 38,
+                  borderRadius: 11,
+                  background: 'var(--accent-terracotta-soft)',
                   color: 'var(--accent-terracotta)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <Users size={20} />
+                <Users size={19} />
               </span>
             </div>
 
             <div style={{ display: 'grid', gap: 8 }}>
-              <h3 className="editorial-heading" style={{ fontSize: '1.35rem', fontWeight: 700 }}>
-                True Minimum-Payment Solver
+              <h3 className="editorial-heading" style={{ fontSize: '1.3rem', fontWeight: 700 }}>
+                Fewer UPI payments at the end
               </h3>
-              <p style={{ margin: 0, fontSize: '0.91rem', lineHeight: 1.6, color: 'var(--ink-secondary)' }}>
-                Independent sub-groups and tangled multi-member debts are compressed into the mathematically fewest UPI settlements—guaranteed optimal for groups up to 15 active balances.
+              <p style={{ margin: 0, fontSize: '0.9rem', lineHeight: 1.6, color: 'var(--ink-secondary)' }}>
+                Instead of paying 5 different friends back one by one, Trip Split simplifies everyone&apos;s balances into the smallest number of payments.
               </p>
             </div>
 
@@ -736,24 +681,20 @@ export function LandingPage() {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 12,
-                padding: '12px 16px',
-                borderRadius: 14,
-                background: 'rgba(9, 17, 32, 0.65)',
-                border: '1px solid rgba(147, 197, 253, 0.14)',
+                padding: '11px 14px',
+                borderRadius: 12,
+                background: 'var(--bg-canvas)',
+                border: '1px solid var(--border-subtle)',
                 fontSize: '0.82rem',
               }}
             >
-              <span style={{ color: 'var(--ink-muted)' }}>Pairwise ledger: 6 payments</span>
-              <span style={{ color: '#8CE0BF', fontWeight: 700 }}>Trip Split solver: 2 transfers →</span>
+              <span style={{ color: 'var(--ink-muted)' }}>Paying one-by-one: 6 transfers</span>
+              <span style={{ color: 'var(--accent-success)', fontWeight: 700 }}>With Trip Split: 2 transfers →</span>
             </div>
-          </motion.article>
+          </article>
 
-          {/* Card 2 (Side): Exact Integer-Paise Accounting */}
-          <motion.article
-            initial={shouldReduceMotion ? false : { y: 12 }}
-            whileInView={{ y: 0 }}
-            viewport={{ once: true, amount: 0.05 }}
-            transition={{ duration: 0.35, delay: 0.06 }}
+          {/* Card 2: Exact Splits */}
+          <article
             className="landing-bento-side landing-card-surface"
             style={{
               display: 'flex',
@@ -764,49 +705,44 @@ export function LandingPage() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
               <h3 className="editorial-heading" style={{ fontSize: '1.22rem', fontWeight: 700 }}>
-                Exact Integer-Paise Accounting
+                Split equally or custom
               </h3>
               <span
                 style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 12,
-                  background: 'var(--bg-sage)',
-                  color: '#8CE0BF',
+                  width: 38,
+                  height: 38,
+                  borderRadius: 11,
+                  background: 'var(--accent-success-soft)',
+                  color: 'var(--accent-success)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexShrink: 0,
                 }}
               >
-                <ShieldCheck size={20} />
+                <ShieldCheck size={19} />
               </span>
             </div>
             <p style={{ margin: 0, fontSize: '0.89rem', lineHeight: 1.58, color: 'var(--ink-secondary)' }}>
-              Equal splits distribute leftover paise deterministically and custom splits enforce exact sums—never a floating-point discrepancy.
+              Choose who joined each bill, divide equally down to the paisa, or type exact custom amounts for each friend.
             </p>
             <div
               className="tabular-nums"
               style={{
                 padding: '9px 13px',
-                borderRadius: 11,
-                background: 'rgba(140, 224, 191, 0.08)',
-                border: '1px solid rgba(140, 224, 191, 0.22)',
+                borderRadius: 10,
+                background: 'var(--accent-success-soft)',
                 fontSize: '0.8rem',
                 fontWeight: 600,
-                color: '#8CE0BF',
+                color: 'var(--accent-success)',
               }}
             >
-              ₹401 ÷ 2 = ₹200.50 + ₹200.50 · Zero drift
+              ₹401 ÷ 2 = ₹200.50 + ₹200.50 · Exact match
             </div>
-          </motion.article>
+          </article>
 
-          {/* Card 3 (Side): Flexible Group Budgets */}
-          <motion.article
-            initial={shouldReduceMotion ? false : { y: 12 }}
-            whileInView={{ y: 0 }}
-            viewport={{ once: true, amount: 0.05 }}
-            transition={{ duration: 0.35, delay: 0.1 }}
+          {/* Card 3: Group Budgets */}
+          <article
             className="landing-bento-side landing-card-surface"
             style={{
               display: 'flex',
@@ -818,10 +754,10 @@ export function LandingPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <span
                 style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 12,
-                  background: 'var(--bg-mint)',
+                  width: 38,
+                  height: 38,
+                  borderRadius: 11,
+                  background: 'rgba(125, 211, 252, 0.14)',
                   color: '#7DD3FC',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -829,61 +765,55 @@ export function LandingPage() {
                   flexShrink: 0,
                 }}
               >
-                <Wallet size={20} />
+                <Wallet size={19} />
               </span>
               <h3 className="editorial-heading" style={{ fontSize: '1.22rem', fontWeight: 700 }}>
-                Flexible Group Budgets
+                Keep track of your budget
               </h3>
             </div>
             <p style={{ margin: 0, fontSize: '0.89rem', lineHeight: 1.58, color: 'var(--ink-secondary)' }}>
-              Set a shared trip budget, watch category progress update live, and get non-blocking alerts when group spending spikes.
+              Set a group spending budget if you want, see how much is left at a glance, and get a heads-up when spending gets close.
             </p>
             <div style={{ display: 'grid', gap: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
-                <span>Budget utilization</span>
+                <span>Budget used</span>
                 <span className="tabular-nums" style={{ color: '#7DD3FC', fontWeight: 700 }}>68% used</span>
               </div>
-              <div style={{ height: 7, borderRadius: 9999, background: 'rgba(147, 197, 253, 0.14)', overflow: 'hidden' }}>
-                <div style={{ width: '68%', height: '100%', borderRadius: 9999, background: 'linear-gradient(90deg, #38BDF8 0%, #8CE0BF 100%)' }} />
+              <div style={{ height: 6, borderRadius: 9999, background: 'rgba(148, 163, 184, 0.16)', overflow: 'hidden' }}>
+                <div style={{ width: '68%', height: '100%', borderRadius: 9999, background: '#38BDF8' }} />
               </div>
             </div>
-          </motion.article>
+          </article>
 
-          {/* Card 4 (Wide): Real-Time Sync & OCR Receipts */}
-          <motion.article
-            initial={shouldReduceMotion ? false : { y: 12 }}
-            whileInView={{ y: 0 }}
-            viewport={{ once: true, amount: 0.05 }}
-            transition={{ duration: 0.35, delay: 0.14 }}
+          {/* Card 4: Live Updates & Receipts */}
+          <article
             className="landing-bento-wide landing-card-surface"
             style={{
               display: 'grid',
               gap: 16,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <span
-                  style={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: 13,
-                    background: 'var(--bg-slate)',
-                    color: '#93C5FD',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Globe size={20} />
-                </span>
-                <h3 className="editorial-heading" style={{ fontSize: '1.28rem', fontWeight: 700 }}>
-                  Real-Time Sync &amp; OCR Receipts
-                </h3>
-              </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 11,
+                  background: 'rgba(147, 197, 253, 0.14)',
+                  color: '#93C5FD',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Globe size={19} />
+              </span>
+              <h3 className="editorial-heading" style={{ fontSize: '1.26rem', fontWeight: 700 }}>
+                Scan receipts &amp; update everyone live
+              </h3>
             </div>
             <p style={{ margin: 0, fontSize: '0.9rem', lineHeight: 1.6, color: 'var(--ink-secondary)' }}>
-              Upload a receipt to pre-fill bill totals automatically, track foreign currency spends cleanly with locked INR conversion snapshots, and sync every edit across connected travelers without overwrite conflicts.
+              Upload a photo of a bill to fill in the amount faster, add expenses in foreign currencies, and let everyone in the group see changes as they happen.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {PLATFORM_CAPABILITY_CHIPS.map((chip) => (
@@ -892,29 +822,28 @@ export function LandingPage() {
                   style={{
                     padding: '6px 12px',
                     borderRadius: 9999,
-                    background: 'rgba(147, 197, 253, 0.08)',
-                    border: '1px solid rgba(147, 197, 253, 0.2)',
+                    background: 'var(--bg-canvas)',
+                    border: '1px solid var(--border-subtle)',
                     fontSize: '0.78rem',
                     fontWeight: 600,
-                    color: 'var(--ink-primary)',
+                    color: 'var(--ink-secondary)',
                   }}
                 >
                   {chip}
                 </span>
               ))}
             </div>
-          </motion.article>
+          </article>
         </div>
       </section>
 
-      {/* Distinctive Editorial SaaS Footer (Zero Navbar Duplication) */}
+      {/* Clean Footer */}
       <footer
         style={{
-          background:
-            'radial-gradient(circle at 85% 0%, rgba(56, 189, 248, 0.08) 0%, transparent 45%), #080F1B',
-          borderTop: '1px solid rgba(147, 197, 253, 0.16)',
+          background: '#080F1B',
+          borderTop: '1px solid var(--border-subtle)',
           color: '#FFFFFF',
-          padding: '54px 20px 36px',
+          padding: '48px 20px 32px',
         }}
       >
         <div
@@ -922,20 +851,19 @@ export function LandingPage() {
             maxWidth: 1180,
             margin: '0 auto',
             display: 'grid',
-            gap: 36,
+            gap: 32,
           }}
         >
           <div className="landing-footer-grid">
-            {/* Compact Brand Identity */}
-            <div className="landing-footer-brand" style={{ display: 'grid', gap: 12, maxWidth: 380 }}>
+            <div className="landing-footer-brand" style={{ display: 'grid', gap: 10, maxWidth: 360 }}>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
                 <span
                   style={{
                     width: 34,
                     height: 34,
                     borderRadius: 10,
-                    background: 'rgba(240, 138, 85, 0.16)',
-                    border: '1px solid rgba(240, 138, 85, 0.42)',
+                    background: 'var(--accent-terracotta-soft)',
+                    border: '1px solid rgba(232, 122, 70, 0.35)',
                     color: 'var(--accent-terracotta)',
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -944,27 +872,13 @@ export function LandingPage() {
                 >
                   <Compass size={18} />
                 </span>
-                <span style={{ fontFamily: 'var(--font-serif)', fontWeight: 700, fontSize: '1.22rem' }}>
+                <span style={{ fontFamily: 'var(--font-serif)', fontWeight: 700, fontSize: '1.2rem' }}>
                   Trip Split
                 </span>
               </div>
-              <p style={{ margin: 0, fontSize: '0.86rem', color: 'rgba(216, 227, 244, 0.76)', lineHeight: 1.6 }}>
-                Group travel expense ledgers, honest budgets, and minimum-transfer UPI settlements engineered with zero-sum integer-paise precision.
+              <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
+                Split expenses. Keep things simple. Track shared trip bills, check balances anytime, and settle dues via UPI.
               </p>
-              <span
-                style={{
-                  width: 'fit-content',
-                  fontSize: '0.74rem',
-                  fontWeight: 600,
-                  color: '#8CE0BF',
-                  padding: '4px 10px',
-                  borderRadius: 9999,
-                  background: 'rgba(140, 224, 191, 0.08)',
-                  border: '1px solid rgba(140, 224, 191, 0.22)',
-                }}
-              >
-                Zero-Sum Paise Ledger
-              </span>
             </div>
 
             {/* Resources Column */}

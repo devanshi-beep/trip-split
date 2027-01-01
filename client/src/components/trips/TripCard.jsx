@@ -30,16 +30,17 @@ export function TripCard({ trip, totalSpentPaise = 0, userNetPaise = 0 }) {
 
   return (
     <motion.div
-      whileHover={{ y: -4 }}
-      transition={{ duration: 0.2 }}
+      whileHover={{ y: -2 }}
+      transition={{ duration: 0.18 }}
       style={{
-        background: bg,
+        background: 'var(--surface-white)',
+        border: '1px solid var(--border-subtle)',
         borderRadius: 'var(--radius-xl)',
-        padding: 16,
+        padding: 14,
         boxShadow: 'var(--shadow-card)',
         display: 'flex',
         flexDirection: 'column',
-        gap: 14,
+        gap: 12,
         position: 'relative',
       }}
     >
@@ -50,24 +51,24 @@ export function TripCard({ trip, totalSpentPaise = 0, userNetPaise = 0 }) {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 5,
-            fontSize: '0.78rem',
+            fontSize: '0.76rem',
             fontWeight: 600,
-            color: 'var(--ink-primary)',
-            background: 'rgba(15, 27, 46, 0.72)',
+            color: 'var(--ink-secondary)',
+            background: 'var(--bg-canvas)',
             border: '1px solid var(--border-subtle)',
-            padding: '5px 10px',
+            padding: '4px 10px',
             borderRadius: 9999,
           }}
         >
-          <MapPin size={13} />
+          <MapPin size={12} />
           {trip.location || 'Shared Trip'}
         </span>
 
         <span
           style={{
-            fontSize: '0.74rem',
+            fontSize: '0.73rem',
             fontWeight: 700,
-            padding: '5px 10px',
+            padding: '4px 10px',
             borderRadius: 9999,
             background: statusInfo.bg,
             color: statusInfo.color,
@@ -77,14 +78,14 @@ export function TripCard({ trip, totalSpentPaise = 0, userNetPaise = 0 }) {
         </span>
       </div>
 
-      {/* White-Framed Destination Photography */}
+      {/* Trip Cover Image */}
       <Link to={`/trips/${trip.id}`} style={{ display: 'block' }}>
         <div className="framed-illustration photo-zoom-container" style={{ position: 'relative' }}>
           <SmartImage
             src={resolveTripCoverImage(trip)}
             alt={trip.location ? `${trip.title} — ${trip.location}` : trip.title}
             fallbackVariant={trip.illustration}
-            height={164}
+            height={160}
           />
           <div
             aria-hidden="true"
@@ -92,29 +93,10 @@ export function TripCard({ trip, totalSpentPaise = 0, userNetPaise = 0 }) {
               position: 'absolute',
               inset: 0,
               background:
-                'linear-gradient(180deg, rgba(12,22,40,0.08) 0%, rgba(12,22,40,0) 48%, rgba(12,22,40,0.78) 100%)',
+                'linear-gradient(180deg, rgba(11,18,32,0.06) 0%, rgba(11,18,32,0) 50%, rgba(11,18,32,0.72) 100%)',
               pointerEvents: 'none',
             }}
           />
-          <div
-            className="glass-panel"
-            style={{
-              position: 'absolute',
-              top: 10,
-              left: 10,
-              borderRadius: 9999,
-              padding: '4px 10px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              boxShadow: '0 4px 12px rgba(20,41,38,0.12)',
-            }}
-          >
-            {trip.rating}
-            <Star size={12} fill="#E5A93B" color="#E5A93B" />
-          </div>
           {trip.category && (
             <span
               className="glass-dark"
@@ -126,7 +108,6 @@ export function TripCard({ trip, totalSpentPaise = 0, userNetPaise = 0 }) {
                 padding: '3px 10px',
                 fontSize: '0.72rem',
                 fontWeight: 600,
-                letterSpacing: '0.02em',
               }}
             >
               {trip.category}
@@ -135,16 +116,13 @@ export function TripCard({ trip, totalSpentPaise = 0, userNetPaise = 0 }) {
         </div>
       </Link>
 
-      {/* Crisp White Bottom Info Sheet */}
+      {/* Card Body */}
       <Link
         to={`/trips/${trip.id}`}
         style={{
-          background: 'var(--surface-white)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '14px 16px',
+          padding: '4px 4px 2px',
           display: 'grid',
           gap: 10,
-          boxShadow: '0 6px 18px rgba(20, 41, 38, 0.05)',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>

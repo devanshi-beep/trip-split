@@ -215,7 +215,7 @@ export function SettlementHistoryPanel({
               {title} ({filtered.length})
             </h3>
             <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-              Only verified <strong>Confirmed</strong> settlements reduce outstanding balances.
+              Balances only drop once a payment is <strong>Confirmed</strong> by the receiver.
             </p>
           </div>
 
@@ -311,7 +311,7 @@ export function SettlementHistoryPanel({
               fontSize: '0.84rem',
             }}
           >
-            No settlement transactions match the selected filters yet.
+            No payments match these filters yet.
           </div>
         ) : (
           <div style={{ display: 'grid', gap: 12 }}>

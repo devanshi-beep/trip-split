@@ -19,17 +19,18 @@ function renderAtRoute(route = '/') {
 describe('Phase 1 Frontend Foundation — All 10 Pages & Flows', () => {
   it('1. renders Landing page with travel animations, stats, how-it-works, features, and footer (no destination planning)', () => {
     renderAtRoute('/');
-    expect(screen.getByText(/Travel Together\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Split Smarter\./i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: /Split expenses\.\s*Keep things simple\./i })
+    ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /Every shared trip has expenses\. Trip Split makes tracking, splitting and settling them effortless\./i
+        /Track who paid during your trip, split bills fairly, and settle up with your friends in just a few UPI payments\./i
       )
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Create Your Trip/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Explore Features/i })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Log in/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/Simple expense clarity in/i)).toBeInTheDocument();
+    expect(screen.getByText(/Easy expense tracking in/i)).toBeInTheDocument();
     const footer = screen.getByRole('contentinfo');
     expect(footer).toBeInTheDocument();
     expect(within(footer).queryByRole('link', { name: /How It Works/i })).not.toBeInTheDocument();
@@ -90,7 +91,7 @@ describe('Phase 1 Frontend Foundation — All 10 Pages & Flows', () => {
     expect(screen.getByRole('status')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Empty' }));
-    expect(screen.getByText(/Your travel journal is empty/i)).toBeInTheDocument();
+    expect(screen.getByText(/No trips yet/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Error' }));
     expect(screen.getByRole('alert')).toBeInTheDocument();
@@ -126,7 +127,7 @@ describe('Phase 1 Frontend Foundation — All 10 Pages & Flows', () => {
     expect(screen.getByText(/Expense Audit History/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Member Balances/i }));
-    expect(screen.getByText(/Zero-Sum Member Balances/i)).toBeInTheDocument();
+    expect(screen.getByText(/Who Paid & Who Owes/i)).toBeInTheDocument();
     expect(screen.getByText(/Sum check: ₹0/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Minimum Settlement Plan/i }));

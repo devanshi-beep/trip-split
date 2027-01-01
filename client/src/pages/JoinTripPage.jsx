@@ -157,9 +157,12 @@ export function JoinTripPage() {
                 </span>
                 <span className="pill-chip" style={{ fontSize: '0.78rem', padding: '6px 12px' }}>
                   <Users size={13} />
-                  {tripPreview.memberCount} travelers
+                  {tripPreview.memberCount} {tripPreview.memberCount === 1 ? 'friend' : 'friends'}
                 </span>
               </div>
+              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                Joining lets you view shared trip expenses, add your own bills, and see who owes whom.
+              </p>
 
               <button
                 type="button"

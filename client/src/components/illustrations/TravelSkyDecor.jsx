@@ -24,146 +24,29 @@ export function AnimatedFlightHeroOverlay() {
         pointerEvents: 'none',
       }}
     >
-      {/* Subtle Dusk Moon Glow & Starlight Hints */}
-      <div
-        style={{
-          position: 'absolute',
-          top: '10%',
-          right: '18%',
-          width: 240,
-          height: 240,
-          borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(244, 193, 109, 0.22) 0%, rgba(240, 138, 85, 0.06) 45%, transparent 72%)',
-          filter: 'blur(6px)',
-        }}
-      />
-
-      {/* Subtle Drifting Clouds */}
-      <motion.svg
-        viewBox="0 0 240 90"
-        initial={false}
-        animate={shouldReduceMotion ? {} : { x: [0, 36, 0], y: [0, -6, 0] }}
-        transition={{ duration: 22, repeat: Infinity, ease: 'easeInOut' }}
-        style={{
-          position: 'absolute',
-          top: '13%',
-          left: '6%',
-          width: 190,
-          opacity: 0.14,
-        }}
-      >
-        <path
-          d="M36 68 H194 C210 68 220 57 220 45 C220 33 210 24 196 24 C192 10 176 2 158 2 C142 2 128 10 122 22 C115 17 105 14 94 14 C72 14 55 29 53 47 C42 47 32 55 32 63 C32 66 34 68 36 68 Z"
-          fill="#FFFFFF"
-        />
-      </motion.svg>
-
-      <motion.svg
-        viewBox="0 0 220 84"
-        initial={false}
-        animate={shouldReduceMotion ? {} : { x: [0, -32, 0], y: [0, 7, 0] }}
-        transition={{ duration: 26, repeat: Infinity, ease: 'easeInOut' }}
-        style={{
-          position: 'absolute',
-          top: '22%',
-          right: '8%',
-          width: 168,
-          opacity: 0.12,
-        }}
-      >
-        <path
-          d="M28 62 H182 C197 62 206 53 206 42 C206 31 196 22 183 22 C178 10 164 4 148 4 C133 4 120 11 114 21 C106 16 96 14 86 14 C67 14 51 28 49 44 C38 44 26 50 26 58 C26 60 27 62 28 62 Z"
-          fill="#FBF4EF"
-        />
-      </motion.svg>
-
-      {/* Curved Dotted Flight Path Across Upper Hero */}
+      {/* Single subtle flight route line across the upper backdrop */}
       <svg
         viewBox="0 0 1200 320"
         preserveAspectRatio="none"
         style={{
           position: 'absolute',
-          top: '8%',
+          top: '10%',
           left: 0,
           width: '100%',
-          height: 240,
-          opacity: 0.34,
+          height: 220,
+          opacity: 0.18,
         }}
       >
         <path
           d="M -40 240 C 260 110, 580 40, 1240 160"
           fill="none"
-          stroke="#FCEAD7"
-          strokeWidth="2.2"
+          stroke="#CBD5E1"
+          strokeWidth="1.8"
           strokeDasharray="7 9"
           strokeLinecap="round"
           className={shouldReduceMotion ? '' : 'flight-dash'}
         />
       </svg>
-
-      {/* Animated Airplane Gliding Across Sky */}
-      <motion.div
-        initial={false}
-        animate={
-          shouldReduceMotion
-            ? { opacity: 0.72 }
-            : {
-                x: ['-12vw', '104vw'],
-                y: [110, 32, 74],
-                rotate: [-8, -2, 6],
-                opacity: [0, 0.9, 0.9, 0],
-              }
-        }
-        transition={{
-          duration: 19,
-          repeat: Infinity,
-          ease: 'linear',
-        }}
-        style={{
-          position: 'absolute',
-          top: '12%',
-          left: 0,
-        }}
-      >
-        <svg viewBox="0 0 64 40" style={{ width: 52, height: 34 }}>
-          <path
-            d="M4 22 L24 18 L40 6 L45 8 L36 19 L54 17 L60 12 L63 14 L57 21 L62 24 L59 27 L52 24 L35 26 L44 35 L39 37 L23 25 L6 25 Z"
-            fill="#FFF7F0"
-            opacity="0.92"
-          />
-          <circle cx="29" cy="21" r="2" fill="#D96B43" />
-        </svg>
-      </motion.div>
-
-      {/* Floating Hot-Air Balloon (Left Distant Accent) */}
-      <motion.div
-        initial={false}
-        animate={shouldReduceMotion ? {} : { y: [0, -14, 0], x: [0, 6, 0] }}
-        transition={{ duration: 7.5, repeat: Infinity, ease: 'easeInOut' }}
-        style={{
-          position: 'absolute',
-          bottom: '18%',
-          left: '4%',
-          opacity: 0.45,
-        }}
-      >
-        <HotAirBalloonSvg size={54} primary="#D96B43" secondary="#FCEAD7" />
-      </motion.div>
-
-      {/* Floating Hot-Air Balloon (Right Upper Accent) */}
-      <motion.div
-        initial={false}
-        animate={shouldReduceMotion ? {} : { y: [0, 12, 0], x: [0, -5, 0] }}
-        transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
-        style={{
-          position: 'absolute',
-          top: '20%',
-          right: '4%',
-          opacity: 0.36,
-        }}
-      >
-        <HotAirBalloonSvg size={42} primary="#8BB8AC" secondary="#F4EDE8" />
-      </motion.div>
     </div>
   );
 }

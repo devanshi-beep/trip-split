@@ -183,7 +183,7 @@ export function AnalyticsPage() {
           Travel <strong>Analytics</strong>
         </h1>
       }
-      subtitle="Interactive category breakdown, spending trends, and trip insights."
+      subtitle="See where the group's money went and how much each friend paid."
       headerActions={
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <select
@@ -225,8 +225,8 @@ export function AnalyticsPage() {
       {viewState === 'error' && <ErrorState onRetry={simulateRefresh} />}
       {viewState === 'empty' && (
         <EmptyState
-          title="No analytics data yet"
-          description="Log expenses across your trips to unlock spending insights."
+          title="No expenses yet"
+          description="Add a few expenses to see charts and category totals."
           actionLabel="Show Analytics"
           onAction={() => setViewState('ready')}
         />
@@ -244,21 +244,15 @@ export function AnalyticsPage() {
             {/* Interactive Category Donut Breakdown */}
             <section
               style={{
-                background: 'var(--bg-blush)',
+                background: 'var(--surface-white)',
+                border: '1px solid var(--border-subtle)',
                 borderRadius: 'var(--radius-xl)',
-                padding: 18,
+                padding: 22,
                 boxShadow: 'var(--shadow-soft)',
+                display: 'grid',
+                gap: 18,
               }}
             >
-              <div
-                style={{
-                  background: 'var(--surface-white)',
-                  borderRadius: 'var(--radius-lg)',
-                  padding: 22,
-                  display: 'grid',
-                  gap: 18,
-                }}
-              >
                 <h2 className="editorial-heading" style={{ fontSize: '1.3rem', fontWeight: 700 }}>
                   Spending by Category
                 </h2>
@@ -347,7 +341,6 @@ export function AnalyticsPage() {
                     ))}
                   </div>
                 </div>
-              </div>
             </section>
 
             {/* Trip Spend Comparison Bars */}

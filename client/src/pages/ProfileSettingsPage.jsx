@@ -175,7 +175,7 @@ export function ProfileSettingsPage() {
           Profile &amp; <strong>Settings</strong>
         </h1>
       }
-      subtitle="Manage your UPI ID, verification status, and notification preferences."
+      subtitle="Update your profile, UPI ID, password, and notification preferences."
       showStatePreview={false}
     >
       <div
@@ -602,7 +602,7 @@ export function ProfileSettingsPage() {
             Data Export &amp; Account Controls
           </h2>
           <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--ink-secondary)', lineHeight: 1.55 }}>
-            Download a JSON archive of your trips, expenses, and settlement records, or permanently delete your account.
+            Download a copy of your trips, expenses, and payment records, or delete your account.
           </p>
           <button
             type="button"

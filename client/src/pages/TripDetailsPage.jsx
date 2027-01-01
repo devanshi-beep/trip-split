@@ -357,8 +357,8 @@ export function TripDetailsPage() {
       {viewState === 'error' && <ErrorState onRetry={simulateRefresh} />}
       {viewState === 'empty' && (
         <EmptyState
-          title="No expenses in this trip yet"
-          description="Add your first stay, food, or travel expense to calculate group splits."
+          title="No expenses yet"
+          description="Add your first hotel, meal, or ride expense to start splitting with friends."
           actionLabel="Show Trip Details"
           onAction={() => setViewState('ready')}
         />
@@ -483,18 +483,15 @@ export function TripDetailsPage() {
             </form>
           )}
 
-          {/* Immersive Destination Cover Header */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
+          <div
             style={{
-              background: THEME_BG[trip.theme] || 'var(--bg-sage)',
+              background: 'var(--surface-white)',
+              border: '1px solid var(--border-subtle)',
               borderRadius: 'var(--radius-xl)',
-              padding: 18,
+              padding: 16,
               boxShadow: 'var(--shadow-card)',
               display: 'grid',
-              gap: 18,
+              gap: 16,
             }}
           >
             {/* Large Panoramic Destination Cover */}
@@ -707,12 +704,10 @@ export function TripDetailsPage() {
               </div>
             </div>
 
-            {/* White Summary Details Strip */}
+            {/* Summary Details Strip */}
             <div
               style={{
-                background: 'var(--surface-white)',
-                borderRadius: 'var(--radius-lg)',
-                padding: 18,
+                padding: '4px 4px',
                 display: 'grid',
                 gap: 14,
               }}
@@ -728,14 +723,14 @@ export function TripDetailsPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.85rem' }}>
                   <Users size={15} color="var(--accent-terracotta)" />
                   <span>
-                    <strong>{trip.members.length}</strong> travelers
+                    <strong>{trip.members.length}</strong> {trip.members.length === 1 ? 'friend' : 'friends'}
                   </span>
                 </div>
                 <div style={{ fontSize: '0.85rem' }}>
-                  <strong>{computed.tripExpenses.length}</strong> logged bills
+                  <strong>{computed.tripExpenses.length}</strong> {computed.tripExpenses.length === 1 ? 'expense' : 'expenses'}
                 </div>
                 <div style={{ fontSize: '0.85rem' }}>
-                  Per person avg:{' '}
+                  Average per person:{' '}
                   <strong className="tabular-nums">
                     {formatPaise(
                       Math.round(computed.totalSpentPaise / Math.max(trip.members.length, 1))
@@ -743,7 +738,7 @@ export function TripDetailsPage() {
                   </strong>
                 </div>
                 <div style={{ fontSize: '0.85rem' }}>
-                  Pending transfers: <strong>{computed.pendingTransfers.length}</strong>
+                  Payments left: <strong>{computed.pendingTransfers.length}</strong>
                 </div>
               </div>
 
@@ -848,10 +843,11 @@ export function TripDetailsPage() {
                 )}
               </div>
 
-              {/* Secure Invite Strip */}
+              {/* Share Invite Link Strip */}
               <div
                 style={{
                   background: 'var(--bg-canvas)',
+                  border: '1px solid var(--border-subtle)',
                   borderRadius: 14,
                   padding: '10px 14px',
                   display: 'flex',
@@ -861,10 +857,15 @@ export function TripDetailsPage() {
                   flexWrap: 'wrap',
                 }}
               >
-                <span style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
-                  Invite Status:{' '}
-                  <strong>{trip.inviteEnabled === false ? 'Disabled' : 'Active Link'}</strong>
-                </span>
+                <div style={{ display: 'grid', gap: 2 }}>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                    Invite Link:{' '}
+                    <strong>{trip.inviteEnabled === false ? 'Turned off' : 'Active'}</strong>
+                  </span>
+                  <span style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
+                    Anyone signed in with this link can join the trip and see shared expenses.
+                  </span>
+                </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button
                     type="button"
@@ -904,7 +905,7 @@ export function TripDetailsPage() {
                         }}
                       >
                         <RefreshCw size={12} />
-                        {managingInvite ? 'Updating...' : 'Rotate Link'}
+                        {managingInvite ? 'Updating...' : 'New Invite Link'}
                       </button>
                       <button
                         type="button"
@@ -919,14 +920,14 @@ export function TripDetailsPage() {
                           fontWeight: 600,
                         }}
                       >
-                        {trip.inviteEnabled === false ? 'Enable Link' : 'Disable Link'}
+                        {trip.inviteEnabled === false ? 'Turn On Link' : 'Turn Off Link'}
                       </button>
                     </>
                   )}
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {/* Section Tabs */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -951,8 +952,8 @@ export function TripDetailsPage() {
             <div style={{ display: 'grid', gap: 12 }}>
               {computed.tripExpenses.length === 0 ? (
                 <EmptyState
-                  title="No expenses added to this trip"
-                  description="Tap Add Expense to record stays, transport, or meals."
+                  title="No expenses yet"
+                  description="Add your first expense to get started."
                   actionLabel="Add First Expense"
                   onAction={() => openAddExpense(trip.id)}
                 />
@@ -991,18 +992,18 @@ export function TripDetailsPage() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div>
                   <h3 className="editorial-heading" style={{ fontSize: '1.25rem', fontWeight: 700 }}>
-                    Zero-Sum Member Balances
+                    Who Paid &amp; Who Owes
                   </h3>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 4, fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
                     <span>
-                      Creditors:{' '}
+                      Should receive:{' '}
                       <strong style={{ color: 'var(--accent-success)' }}>
                         {computed.balances.filter((b) => b.netPaise > 0).length}
                       </strong>
                     </span>
                     <span>·</span>
                     <span>
-                      Debtors:{' '}
+                      Owes money:{' '}
                       <strong style={{ color: 'var(--accent-danger)' }}>
                         {computed.balances.filter((b) => b.netPaise < 0).length}
                       </strong>
@@ -1019,7 +1020,7 @@ export function TripDetailsPage() {
                     fontSize: '0.8rem',
                     color: 'var(--accent-success)',
                     fontWeight: 700,
-                    background: 'rgba(79, 209, 165, 0.16)',
+                    background: 'var(--accent-success-soft)',
                     padding: '5px 12px',
                     borderRadius: 9999,
                   }}
@@ -1027,6 +1028,21 @@ export function TripDetailsPage() {
                   Sum check: {formatPaise(computed.balances.reduce((s, b) => s + b.netPaise, 0))}
                 </span>
               </div>
+
+              {trip.members.length <= 1 && (
+                <div
+                  style={{
+                    background: 'var(--bg-canvas)',
+                    border: '1px dashed var(--border-medium)',
+                    borderRadius: 12,
+                    padding: '10px 14px',
+                    fontSize: '0.82rem',
+                    color: 'var(--ink-secondary)',
+                  }}
+                >
+                  No friends added yet. Invite someone to join your trip using their email below or share the invite link.
+                </div>
+              )}
 
               {isOwner && (
                 <form
@@ -1045,7 +1061,7 @@ export function TripDetailsPage() {
                     aria-label="Add member by email"
                     className="ts-input"
                     style={{ flex: '1 1 220px' }}
-                    placeholder="Add registered traveler by email..."
+                    placeholder="Add a friend by their Trip Split email..."
                     value={memberEmail}
                     onChange={(e) => setMemberEmail(e.target.value)}
                   />
@@ -1065,7 +1081,7 @@ export function TripDetailsPage() {
                     }}
                   >
                     <UserPlus size={15} />
-                    Add Member
+                    Add Friend
                   </button>
                 </form>
               )}
@@ -1264,7 +1280,8 @@ export function TripDetailsPage() {
             <div style={{ display: 'grid', gap: 14 }}>
               <div
                 style={{
-                  background: 'var(--bg-mint)',
+                  background: 'var(--surface-white)',
+                  border: '1px solid var(--border-subtle)',
                   borderRadius: 'var(--radius-lg)',
                   padding: '12px 16px',
                   display: 'flex',
@@ -1276,11 +1293,12 @@ export function TripDetailsPage() {
                 }}
               >
                 <span>
-                  <strong>Minimum-Payment Solver:</strong> Reducing {trip.members.length} travelers&apos; balances into{' '}
-                  <strong>{computed.pendingTransfers.length}</strong> optimal transfer(s).
+                  <strong>How to Settle Up:</strong> Everyone can square up in{' '}
+                  <strong>{computed.pendingTransfers.length}</strong>{' '}
+                  {computed.pendingTransfers.length === 1 ? 'payment' : 'payments'}.
                 </span>
                 <Link to="/settlements" style={{ fontWeight: 700, color: 'var(--accent-terracotta)' }}>
-                  Open Full UPI Desk →
+                  Open Settle Up Page →
                 </Link>
               </div>
 
@@ -1295,7 +1313,7 @@ export function TripDetailsPage() {
                     fontWeight: 700,
                   }}
                 >
-                  All members in this trip are completely settled!
+                  Everyone in this trip is settled up!
                 </div>
               ) : (
                 computed.pendingTransfers.map((t) => {

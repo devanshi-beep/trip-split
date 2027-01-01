@@ -204,17 +204,17 @@ export function SettlementsPage({ deviceOverride, onMobileUpiLaunch } = {}) {
     <AppShell
       title={
         <h1 className="editorial-heading" style={{ fontSize: 'clamp(1.65rem, 2.7vw, 2.2rem)' }}>
-          Minimum <strong>Settlements</strong>
+          Settle <strong>Up</strong>
         </h1>
       }
-      subtitle="Pay friends using the mathematically fewest UPI transfers."
+      subtitle="Pay your friends back with as few UPI transfers as possible."
     >
       {viewState === 'loading' && <LoadingState rows={4} />}
       {viewState === 'error' && <ErrorState onRetry={simulateRefresh} />}
       {viewState === 'empty' && (
         <EmptyState
-          title="No pending settlements"
-          description="Everyone in your travel crews is squared up and balanced."
+          title="All settled up"
+          description="Nobody owes anyone anything right now."
           actionLabel="Show Settlements"
           onAction={() => setViewState('ready')}
         />
@@ -252,10 +252,11 @@ export function SettlementsPage({ deviceOverride, onMobileUpiLaunch } = {}) {
               </span>
               <div>
                 <div style={{ fontWeight: 700, fontSize: '1rem' }}>
-                  {globalMetrics.allPendingTransfers.length} optimal transfers pending
+                  {globalMetrics.allPendingTransfers.length}{' '}
+                  {globalMetrics.allPendingTransfers.length === 1 ? 'payment' : 'payments'} left across your trips
                 </div>
                 <div style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-                  Manual confirmation saves an audit entry and updates balances across sessions.
+                  Confirming a payment updates balances for everyone in the trip.
                 </div>
               </div>
             </div>
@@ -312,7 +313,7 @@ export function SettlementsPage({ deviceOverride, onMobileUpiLaunch } = {}) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 14 }}>
             <div style={{ background: 'var(--surface-white)', borderRadius: 'var(--radius-lg)', padding: '14px 18px', border: '1px solid var(--border-subtle)', boxShadow: 'var(--shadow-soft)' }}>
               <div style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
-                You Are Owed (Across Trips)
+                Friends Owe You
               </div>
               <div className="tabular-nums" style={{ fontFamily: 'var(--font-serif)', fontWeight: 700, fontSize: '1.55rem', color: 'var(--accent-success)', marginTop: 4 }}>
                 <AnimatedCounter value={globalMetrics.totalOwedToUserPaise} formatter={formatPaise} />
@@ -320,7 +321,7 @@ export function SettlementsPage({ deviceOverride, onMobileUpiLaunch } = {}) {
             </div>
             <div style={{ background: 'var(--surface-white)', borderRadius: 'var(--radius-lg)', padding: '14px 18px', border: '1px solid var(--border-subtle)', boxShadow: 'var(--shadow-soft)' }}>
               <div style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
-                You Owe (Pending Payouts)
+                What You Owe
               </div>
               <div className="tabular-nums" style={{ fontFamily: 'var(--font-serif)', fontWeight: 700, fontSize: '1.55rem', color: 'var(--accent-terracotta)', marginTop: 4 }}>
                 <AnimatedCounter value={globalMetrics.totalUserOwesPaise} formatter={formatPaise} />
@@ -344,7 +345,7 @@ export function SettlementsPage({ deviceOverride, onMobileUpiLaunch } = {}) {
           >
             <Info size={17} style={{ flexShrink: 0, marginTop: 2, color: 'var(--accent-terracotta)' }} />
             <span>
-              <strong>UPI Payment Rule Notice:</strong> Person-to-person UPI deep links with prefilled amounts are not universally supported by all Indian UPI apps. Use <strong>Pay via UPI</strong> ({isMobileUpi ? 'mobile UPI app handoff' : 'scan dynamic QR on desktop'}) or <strong>Copy UPI ID &amp; Amount</strong> as your reliable fallback, then confirm manually below after paying.
+              <strong>UPI Payment Rule Notice:</strong> Some UPI apps do not pre-fill amounts for personal transfers. Tap <strong>Pay via UPI</strong> ({isMobileUpi ? 'opens your UPI app' : 'shows a scannable QR code'}) or copy the UPI ID &amp; amount, send the money, then click <strong>Mark Paid</strong> below.
             </span>
           </div>
 
@@ -352,9 +353,9 @@ export function SettlementsPage({ deviceOverride, onMobileUpiLaunch } = {}) {
             <>
               {filteredPending.length === 0 ? (
                 <EmptyState
-                  title="All settlements completed!"
-                  description="Every active trip has zero pending balances."
-                  actionLabel="View Completed History"
+                  title="Everyone is settled up!"
+                  description="No payments are owed right now."
+                  actionLabel="View Paid History"
                   onAction={() => setTab('completed')}
                 />
               ) : (

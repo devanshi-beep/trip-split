@@ -89,7 +89,7 @@ export function MyTripsPage() {
           My <strong>Trips</strong>
         </h1>
       }
-      subtitle="Create shared trips, configure optional group budgets, and share protected invite links."
+      subtitle="Create a trip, set an optional group budget, and invite friends with a link."
       headerActions={
         <button
           type="button"
@@ -116,8 +116,8 @@ export function MyTripsPage() {
       {viewState === 'error' && <ErrorState onRetry={simulateRefresh} />}
       {viewState === 'empty' && (
         <EmptyState
-          title="No trips created yet"
-          description="Start a new travel journal and invite friends with a protected shareable link."
+          title="No trips yet"
+          description="Create your first trip and share the invite link with your friends."
           actionLabel="Show Trips"
           onAction={() => setViewState('ready')}
         />
@@ -130,25 +130,24 @@ export function MyTripsPage() {
             <form
               onSubmit={handleCreateTrip}
               style={{
-                background: 'var(--bg-mint)',
+                background: 'var(--surface-white)',
+                border: '1px solid var(--border-medium)',
                 borderRadius: 'var(--radius-xl)',
-                padding: 20,
+                padding: 22,
                 boxShadow: 'var(--shadow-card)',
+                display: 'grid',
+                gap: 14,
               }}
             >
-              <div
-                style={{
-                  background: 'var(--surface-white)',
-                  borderRadius: 'var(--radius-lg)',
-                  padding: 20,
-                  display: 'grid',
-                  gap: 14,
-                }}
-              >
+              <div>
                 <h2 className="editorial-heading" style={{ fontSize: '1.35rem', fontWeight: 700 }}>
-                  Create a New Trip Ledger
+                  Create a Trip
                 </h2>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 12 }}>
+                <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+                  Enter a trip name to get started. Destination, budget, and friend emails are optional—you can also invite people with a link later.
+                </p>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 12 }}>
                   <div>
                     <label className="ts-label" htmlFor="trip-title-input">
                       Trip Title
@@ -156,7 +155,7 @@ export function MyTripsPage() {
                     <input
                       id="trip-title-input"
                       className="ts-input"
-                      placeholder="Friends Reunion Trip"
+                      placeholder="e.g., Goa Weekend Trip"
                       value={newTitle}
                       onChange={(e) => setNewTitle(e.target.value)}
                       required
@@ -164,12 +163,12 @@ export function MyTripsPage() {
                   </div>
                   <div>
                     <label className="ts-label" htmlFor="trip-location-input">
-                      Destination Label (optional)
+                      Destination (optional)
                     </label>
                     <input
                       id="trip-location-input"
                       className="ts-input"
-                      placeholder="Optional label"
+                      placeholder="e.g., North Goa"
                       value={newLocation}
                       onChange={(e) => setNewLocation(e.target.value)}
                     />
@@ -238,7 +237,7 @@ export function MyTripsPage() {
 
                 <div>
                   <label className="ts-label" htmlFor="trip-friend-emails">
-                    Invite Registered Friends by Email (optional, comma-separated)
+                    Add Friends by Email (optional, separate with commas)
                   </label>
                   <input
                     id="trip-friend-emails"
@@ -283,7 +282,6 @@ export function MyTripsPage() {
                     {creating ? 'Creating...' : 'Create Trip'}
                   </button>
                 </div>
-              </div>
             </form>
           )}
 
@@ -340,11 +338,11 @@ export function MyTripsPage() {
 
           {filtered.length === 0 ? (
             <EmptyState
-              title="No trips found"
+              title="No trips yet"
               description={
                 trips.length === 0
-                  ? 'Click New Trip above to create your first travel journal and generate a secure invite link.'
-                  : 'Try clearing your search query or switching the status filter.'
+                  ? 'Click New Trip above to create your first trip and share the invite link with friends.'
+                  : 'No trips match your search. Try clearing the search box or filter.'
               }
               actionLabel={trips.length === 0 ? 'Create Your First Trip' : 'Reset Filters'}
               onAction={() => {

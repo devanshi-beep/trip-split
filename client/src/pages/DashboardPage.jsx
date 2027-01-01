@@ -180,7 +180,7 @@ export function DashboardPage() {
           Let&apos;s travel <strong>{user?.firstName || 'Traveler'}</strong>
         </h1>
       }
-      subtitle="Here is your live travel expense & UPI settlement snapshot."
+      subtitle="Here is a quick look at your trips, spending, and who owes whom."
       headerActions={
         <button
           type="button"
@@ -199,7 +199,7 @@ export function DashboardPage() {
           }}
         >
           <Plus size={16} />
-          Log Expense
+          Add Expense
         </button>
       }
     >
@@ -207,8 +207,8 @@ export function DashboardPage() {
       {viewState === 'error' && <ErrorState onRetry={simulateRefresh} />}
       {viewState === 'empty' && (
         <EmptyState
-          title="Your travel journal is empty"
-          description="Create your first group trip or log a shared expense to see balances and settlements."
+          title="No trips yet"
+          description="Create your first trip or add an expense to see who owes whom."
           actionLabel={isPreviewMode ? 'Restore Demo Trips' : 'Create Your First Trip'}
           onAction={() => (isPreviewMode ? setViewState('ready') : openAddExpense())}
         />
@@ -283,10 +283,10 @@ export function DashboardPage() {
                   className="editorial-heading"
                   style={{ fontSize: 'clamp(1.45rem, 2.5vw, 2rem)', color: '#FFFFFF', fontWeight: 700 }}
                 >
-                  Every shared trip, balanced to the last paise.
+                  Split expenses. Keep things simple.
                 </h2>
                 <p style={{ margin: 0, fontSize: '0.9rem', color: 'rgba(255,255,255,0.84)', lineHeight: 1.55 }}>
-                  Track group budgets, split shared expenses equally or custom, and settle dues via instant UPI handoff.
+                  Add shared bills as you go, check your budget, and settle up with your friends via UPI.
                 </p>
               </div>
 
@@ -342,75 +342,60 @@ export function DashboardPage() {
                 label: 'Total Group Spend',
                 rawValue: globalMetrics.totalSpentPaise,
                 formatter: formatPaise,
-                sub: `Across ${trips.length} trips`,
-                bg: 'var(--bg-blush)',
+                sub: `Across ${trips.length} ${trips.length === 1 ? 'trip' : 'trips'}`,
                 valColor: 'var(--ink-primary)',
               },
               {
                 label: 'Owed to You',
                 rawValue: globalMetrics.totalOwedToUserPaise,
                 formatter: formatPaise,
-                sub: 'Net positive credits',
-                bg: 'var(--bg-mint)',
+                sub: 'Friends owe you',
                 valColor: 'var(--accent-success)',
               },
               {
-                label: 'You Owe',
+                label: 'What You Owe',
                 rawValue: globalMetrics.totalUserOwesPaise,
                 formatter: formatPaise,
-                sub: 'Ready for UPI payout',
-                bg: 'var(--bg-apricot)',
+                sub: 'Ready to pay via UPI',
                 valColor: 'var(--accent-terracotta)',
               },
               {
-                label: 'Pending Transfers',
+                label: 'Payments Left',
                 rawValue: globalMetrics.allPendingTransfers.length,
                 formatter: (n) => String(n),
-                sub: 'Minimum-cash-flow plan',
-                bg: 'var(--bg-slate)',
+                sub: 'Fewest transfers needed',
                 valColor: 'var(--ink-primary)',
               },
-            ].map((stat, idx) => (
-              <motion.div
+            ].map((stat) => (
+              <div
                 key={stat.label}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.35, delay: idx * 0.05 }}
-                whileHover={{ y: -3 }}
+                className="ts-3d-card-subtle"
                 style={{
-                  background: stat.bg,
-                  borderRadius: 'var(--radius-xl)',
-                  padding: 14,
-                  boxShadow: 'var(--shadow-soft)',
+                  background: 'var(--surface-white)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-lg)',
+                  padding: '18px 20px',
                 }}
               >
+                <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
+                  {stat.label}
+                </div>
                 <div
+                  className="tabular-nums"
                   style={{
-                    background: 'var(--surface-white)',
-                    borderRadius: 'var(--radius-lg)',
-                    padding: '16px 18px',
+                    fontFamily: 'var(--font-serif)',
+                    fontWeight: 700,
+                    fontSize: '1.75rem',
+                    color: stat.valColor,
+                    margin: '6px 0 4px',
                   }}
                 >
-                  <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
-                    {stat.label}
-                  </div>
-                  <div
-                    className="tabular-nums"
-                    style={{
-                      fontFamily: 'var(--font-serif)',
-                      fontWeight: 700,
-                      fontSize: '1.75rem',
-                      color: stat.valColor,
-                      margin: '6px 0 4px',
-                    }}
-                  >
-                    <AnimatedCounter value={stat.rawValue} formatter={stat.formatter} />
-                  </div>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
-                    {stat.sub}
-                  </div>
+                  <AnimatedCounter value={stat.rawValue} formatter={stat.formatter} />
                 </div>
-              </motion.div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+                  {stat.sub}
+                </div>
+              </div>
             ))}
           </section>
 
@@ -447,7 +432,7 @@ export function DashboardPage() {
                     Group Budget Overview
                   </h2>
                   <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
-                    Shared spending progress across your budgeted trips
+                    How much you have spent across trips with a budget
                   </p>
                 </div>
               </div>
@@ -591,7 +576,7 @@ export function DashboardPage() {
             {filteredTrips.length === 0 ? (
               <EmptyState
                 title={`No ${selectedCategory} trips yet`}
-                description="Switch category or create a new trip in this destination style."
+                description="Pick a different filter or create a new trip."
                 actionLabel="Show All Trips"
                 onAction={() => setSelectedCategory('All')}
               />
@@ -627,18 +612,19 @@ export function DashboardPage() {
               alignItems: 'start',
             }}
           >
-            {/* Timeline Expenses */}
+            {/* Recent Expenses */}
             <div
               style={{
-                background: 'var(--bg-sage)',
+                background: 'var(--surface-white)',
+                border: '1px solid var(--border-subtle)',
                 borderRadius: 'var(--radius-xl)',
                 padding: 20,
                 boxShadow: 'var(--shadow-soft)',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                <h2 className="editorial-heading" style={{ fontSize: '1.3rem', fontWeight: 700 }}>
-                  Recent Timeline
+                <h2 className="editorial-heading" style={{ fontSize: '1.25rem', fontWeight: 700 }}>
+                  Recent Expenses
                 </h2>
                 <Link to="/expenses" style={{ fontSize: '0.82rem', fontWeight: 700 }}>
                   All expenses →
@@ -648,7 +634,7 @@ export function DashboardPage() {
                 {recentExpenses.length === 0 ? (
                   <div
                     style={{
-                      background: 'var(--surface-white)',
+                      background: 'var(--bg-canvas)',
                       borderRadius: 'var(--radius-md)',
                       padding: 20,
                       textAlign: 'center',
@@ -656,7 +642,7 @@ export function DashboardPage() {
                       color: 'var(--ink-secondary)',
                     }}
                   >
-                    No expenses recorded yet. Click <strong>Log Expense</strong> to get started.
+                    No expenses added yet. Click <strong>Add Expense</strong> to add your first one.
                   </div>
                 ) : (
                   recentExpenses.map((exp) => {
@@ -674,21 +660,22 @@ export function DashboardPage() {
               </div>
             </div>
 
-            {/* Minimum Settlement Preview */}
+            {/* Payments Left */}
             <div
               style={{
-                background: 'var(--bg-slate)',
+                background: 'var(--surface-white)',
+                border: '1px solid var(--border-subtle)',
                 borderRadius: 'var(--radius-xl)',
                 padding: 20,
                 boxShadow: 'var(--shadow-soft)',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                <h2 className="editorial-heading" style={{ fontSize: '1.3rem', fontWeight: 700 }}>
-                  Settlement Queue
+                <h2 className="editorial-heading" style={{ fontSize: '1.25rem', fontWeight: 700 }}>
+                  Who Owes Whom
                 </h2>
                 <Link to="/settlements" style={{ fontSize: '0.82rem', fontWeight: 700 }}>
-                  Settle via UPI →
+                  Settle up →
                 </Link>
               </div>
 
@@ -697,7 +684,8 @@ export function DashboardPage() {
                   <div
                     key={t.id}
                     style={{
-                      background: 'var(--surface-white)',
+                      background: 'var(--bg-canvas)',
+                      border: '1px solid var(--border-subtle)',
                       borderRadius: 'var(--radius-md)',
                       padding: '13px 15px',
                       display: 'grid',
@@ -718,7 +706,7 @@ export function DashboardPage() {
                 {globalMetrics.allPendingTransfers.length === 0 && (
                   <div
                     style={{
-                      background: 'var(--surface-white)',
+                      background: 'var(--bg-canvas)',
                       borderRadius: 'var(--radius-md)',
                       padding: 20,
                       textAlign: 'center',
@@ -727,7 +715,7 @@ export function DashboardPage() {
                       fontWeight: 600,
                     }}
                   >
-                    Every trip is completely settled!
+                    Everyone is settled up!
                   </div>
                 )}
               </div>
@@ -777,7 +765,7 @@ export function DashboardPage() {
                       TripMate AI Insights
                     </h2>
                     <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
-                      Free-tier AI spending observations &amp; budget warnings anchored to your ledger
+                      Quick spending notes and budget tips from your trip data
                     </p>
                   </div>
                 </div>
@@ -946,7 +934,7 @@ export function DashboardPage() {
                     Spending by Category
                   </h2>
                   <p style={{ margin: '2px 0 0', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-                    Breakdown across all logged travel expenses
+                    Where your group&apos;s money went
                   </p>
                 </div>
                 <Link
@@ -967,7 +955,7 @@ export function DashboardPage() {
 
               {categoryBreakdown.length === 0 ? (
                 <div style={{ fontSize: '0.86rem', color: 'var(--ink-muted)', padding: '12px 0' }}>
-                  No category spending recorded yet.
+                  No expenses added yet.
                 </div>
               ) : (
                 <div style={{ display: 'grid', gap: 12 }}>
@@ -1007,7 +995,8 @@ export function DashboardPage() {
             {/* Recent Group Activity Feed */}
             <div
               style={{
-                background: 'var(--bg-blush)',
+                background: 'var(--surface-white)',
+                border: '1px solid var(--border-subtle)',
                 borderRadius: 'var(--radius-xl)',
                 padding: 22,
                 boxShadow: 'var(--shadow-soft)',
@@ -1025,14 +1014,14 @@ export function DashboardPage() {
               {recentActivity.length === 0 ? (
                 <div
                   style={{
-                    background: 'var(--surface-white)',
+                    background: 'var(--bg-canvas)',
                     borderRadius: 'var(--radius-md)',
                     padding: 18,
                     fontSize: '0.86rem',
                     color: 'var(--ink-muted)',
                   }}
                 >
-                  Recent expenses and settlements will appear here.
+                  New expenses and payments will appear here.
                 </div>
               ) : (
                 <div style={{ display: 'grid', gap: 10 }}>
@@ -1040,7 +1029,8 @@ export function DashboardPage() {
                     <div
                       key={act.id}
                       style={{
-                        background: 'var(--surface-white)',
+                        background: 'var(--bg-canvas)',
+                        border: '1px solid var(--border-subtle)',
                         borderRadius: 'var(--radius-md)',
                         padding: '12px 14px',
                         display: 'flex',

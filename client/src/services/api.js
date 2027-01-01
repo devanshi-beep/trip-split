@@ -27,6 +27,7 @@ if (typeof apiClient.interceptors?.response?.use === 'function') {
 
       // Retry safe GET requests (except initial /auth/me probe) up to 2 times for Render wakeups/transient drops
       if (
+        import.meta.env.MODE !== 'test' &&
         config &&
         method === 'get' &&
         !url.includes('/auth/me') &&

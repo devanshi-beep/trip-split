@@ -24,11 +24,11 @@ import { aiApi, extractApiErrorMessage } from '../services/api';
 import { formatPaise } from '../utils/currency';
 
 const SUGGESTED_PROMPTS = [
-  'Analyze my trip spending.',
+  'How much did we spend so far?',
   'Who owes me money?',
-  'Explain my settlements.',
-  'Are we exceeding our budget?',
-  'Show our biggest expenses.',
+  'Who should pay whom to settle up?',
+  'Are we within our budget?',
+  'What were our biggest expenses?',
   'Generate my trip summary.',
 ];
 
@@ -268,7 +268,7 @@ export function TripMateAiPage() {
           TripMate <strong>AI Assistant</strong>
         </h1>
       }
-      subtitle="Ask natural questions, inspect budget warnings, and understand your exact settlements."
+      subtitle="Ask simple questions about your trip spending, budget, and who owes whom."
       headerActions={
         aiStatus && (
           <span
@@ -363,10 +363,10 @@ export function TripMateAiPage() {
                 </span>
                 <div>
                   <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                    Trip Context
+                    Trip
                   </div>
                   <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
-                    Backed by integer-paise ledger &amp; minimum settlements
+                    Answers use your saved expenses and balances
                   </div>
                 </div>
               </div>
@@ -439,7 +439,7 @@ export function TripMateAiPage() {
                     Ask anything about “{activeTrip.title}”
                   </div>
                   <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.55 }}>
-                    Every answer uses live MongoDB figures calculated by Trip Split’s backend engine—your settlements and balances are never guessed or altered by AI.
+                    Every answer comes straight from your saved expenses and balances—TripMate AI never changes your numbers.
                   </p>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                     {SUGGESTED_PROMPTS.map((prompt) => (
@@ -742,7 +742,7 @@ export function TripMateAiPage() {
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <h2 className="editorial-heading" style={{ fontSize: '1.15rem' }}>
-                  Verified Trip Figures
+                  Trip Numbers
                 </h2>
                 <Link
                   to={`/trips/${activeTrip.id}`}
@@ -790,7 +790,7 @@ export function TripMateAiPage() {
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
                 <ShieldCheck size={14} color="var(--accent-success)" />
-                AI never alters balances or settlement counts.
+                Numbers come directly from your saved expenses.
               </div>
             </div>
 

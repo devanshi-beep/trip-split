@@ -2,7 +2,7 @@ import React from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { EmptyJournalIllustration } from '../illustrations/TravelIllustrations';
 
-export function LoadingState({ rows = 3, label = 'Loading your travel journal...' }) {
+export function LoadingState({ rows = 3, label = 'Loading your trips...' }) {
   return (
     <div
       role="status"
@@ -44,8 +44,8 @@ export function LoadingState({ rows = 3, label = 'Loading your travel journal...
 }
 
 export function EmptyState({
-  title = 'Nothing logged here yet',
-  description = 'Your travel ledger is clean and waiting for the first entry.',
+  title = 'Nothing here yet',
+  description = 'Add your first item to get started.',
   actionLabel,
   onAction,
 }) {
@@ -100,8 +100,8 @@ export function EmptyState({
 }
 
 export function ErrorState({
-  title = 'Could not sync travel data',
-  description = 'Something interrupted the connection while loading this section. Please try again.',
+  title = 'Could not load your data',
+  description = 'Something went wrong while connecting. Please try again.',
   onRetry,
 }) {
   return (
